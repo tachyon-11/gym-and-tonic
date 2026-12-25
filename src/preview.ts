@@ -62,7 +62,6 @@ type Preview = {
   summaries: Record<string, { text?: string; error?: string }>;
   summarize: (session: Session) => void;
   update: (patch: Partial<Profile>, sessionDraft?: SessionDraft) => void;
-  connect: (name: string) => void;
   open: (panel: Panel, routine?: number) => void;
 };
 export const PreviewContext = createContext<Preview | null>(null);

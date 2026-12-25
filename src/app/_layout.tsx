@@ -245,13 +245,6 @@ function App({ account }: { account?: Account }) {
           summarize,
           update,
           open,
-          connect: (name) => {
-            if (pendingSession) {
-              setError('Save or discard the current session before adding a partner.');
-              return;
-            }
-            void save({ ...p, friends: [...p.friends, name] });
-          },
         }}
       >
         <SafeAreaView style={s.base}>

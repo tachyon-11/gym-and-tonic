@@ -12,6 +12,13 @@ residential test zone, not proof of gym attendance. Location and publication
 are separate choices. Leave the screen to end the visit. Loss of network
 may leave a profile visible until its lease expires (up to five minutes).
 
+Here now → Explore demo gym opens four fictional profiles without location
+or live matching. Sample comparisons are with Ari. Exiting resets the demo.
+
+On Android, grant microphone access once, then hold the lime mic until
+Listening appears. Release to review, or slide off to cancel. Tap a row to
+correct it and save the batch once. Nothing is logged on release alone.
+
 For Android use a native Expo build, not Expo Go. Register package
 `app.gymandtonic.demo` in the same Firebase project as the original app.
 Put its updated `google-services.json` at the project root and set
@@ -143,18 +150,8 @@ under Progress → Manage logged sets before logging your own. Progress bars sho
 six sets per exercise. Storage is local and unencrypted; use fictional data.
 No login, public directory, location history or cross-device messages.
 
-GPS is opt-in and checks two illustrative Bengaluru pins once. A suggestion
-requires distance plus reported accuracy to fit inside 150 m. This is not proof
-of entry. Manual selection works anywhere. Demo visits end after 90 minutes,
-on checkout or when leaving Partners. No background tracking is enabled.
-Train today scores best load similarity for
-bench/squat/deadlift (30), shared goals (25), usual days (15), time (10),
-split (10), experience (5) and today's session (5). Missing lifts, goals and
-days are omitted from the denominator. Scores are heuristics, not probabilities.
-Weekly partner requires the same gym, same usual time of day and at least
-one common training day. It drops today's session from scoring and offers
-a recurring invitation for each shared day. Invites and mutual acceptance
-use sample members; nothing is scheduled or sent to another person.
+The demo supports availability filters, member profiles and hiding samples.
+It never adds people to Circle or sends invitations.
 
 ## Optional Sarvam features
 
@@ -178,9 +175,8 @@ use Saaras transcription to preserve Hindi. With spoken replies on, the reply
 text goes to `bulbul:v4-flash` for Hindi or English playback, falling back to
 device speech if unavailable. Recordings are limited to 25 seconds and only
 sent on Stop & send. Routines → Split & training preferences → Suggest tags & plan (web)
-sends fitness fields and feedback for reviewable suggestions. Only accepted,
-saved tags affect matching. Partners → Train today → microphone → Stop &
-send transcribes a recording. Neither action sends contact fields or photos.
+sends fitness fields and feedback for reviewable suggestions without contact
+fields or photos.
 Typed goal and workout shortcuts work offline using keyword rules.
 
 Run `npm test`, `npm run lint` and `npm run build` for checks and Android export.
