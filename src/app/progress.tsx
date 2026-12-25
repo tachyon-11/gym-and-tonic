@@ -7,6 +7,7 @@ import { setLabel } from '../sets';
 import { Progress } from '../Training';
 import { Button, Choices, useTheme, toggle } from '../ui';
 import { exampleHistory, muscles, weeklyStats } from '../stats';
+import { LoadCard } from '../LoadCard';
 
 function Radar({ values }: { values: number[] }) {
   const { mint, line, muted } = useTheme();
@@ -137,7 +138,7 @@ function Trend({ series }: { series: Series[] }) {
 
 export default function ProgressScreen() {
   const { s, mint, ink, muted, inset, chart: colors } = useTheme();
-  const { p, update } = usePreview();
+  const { p, update, token } = usePreview();
   const [weeks, setWeeks] = useState(4);
   const [mode, setMode] = useState('Body part');
   const [exercises, setExercises] = useState(['Bench']);
@@ -145,7 +146,10 @@ export default function ProgressScreen() {
   const [metric, setMetric] = useState('Top weight');
   const [logging, setLogging] = useState(false);
   const [examples] = useState(exampleHistory);
-  const sample = !p.runs?.length && !p.history.some((e) => e.date !== 'Demo');
+  const sample =
+    p.history.some((e) => e.date === 'Demo') &&
+    !p.runs?.length &&
+    !p.history.some((e) => e.date !== 'Demo');
   const today = new Date();
   const { buckets, volume, sets, distribution, unassigned } = weeklyStats(
     sample ? examples : p.history,
@@ -176,10 +180,7 @@ export default function ProgressScreen() {
   const activeDays = buckets.reduce((sum, b) => sum + b.days.size, 0);
   return (
     <>
-      <View style={s.row}>
-        <Text style={[s.title, s.fill]}>Progress</Text>
-        <Text style={[s.label, { color: mint }]}>{sample ? 'SAMPLE DATA' : 'YOUR LOG'}</Text>
-      </View>
+      <LoadCard />
       <Choices
         items={['4 weeks', '8 weeks', '12 weeks']}
         selected={[`${weeks} weeks`]}
@@ -353,10 +354,12 @@ export default function ProgressScreen() {
           </>
         )}
       </View>
-      <Button
-        title={logging ? 'Hide exercise log' : 'Manage logged sets'}
-        onPress={() => setLogging(!logging)}
-      />
+      {!token && (
+        <Button
+          title={logging ? 'Hide exercise log' : 'Manage logged sets'}
+          onPress={() => setLogging(!logging)}
+        />
+      )}
       {logging && <Progress p={p} update={update} />}
     </>
   );

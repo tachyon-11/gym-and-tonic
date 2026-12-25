@@ -74,7 +74,7 @@ function Recap({ session, onRetry }: { session: Session; onRetry: () => void }) 
           {live.error}
         </Text>
       )}
-      <Button title="Send metrics and comments to Sarvam" onPress={onRetry} />
+      <Button title="Summarize session & notes" onPress={onRetry} />
     </>
   );
 }
@@ -98,7 +98,6 @@ export function SessionDetails({ session }: { session: Session }) {
         </Text>
       )}
       <View ref={recapPanel} tabIndex={-1} aria-live="polite" style={s.card}>
-        <Text style={s.label}>AI RECAP</Text>
         <Recap
           session={session}
           onRetry={() => {

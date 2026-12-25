@@ -2,7 +2,8 @@ import type { Entry } from './session';
 
 export type SetRow = { kg: string; reps: string; note?: string; position?: number };
 
-export function setLabel({ kg, reps }: Pick<Entry, 'kg' | 'reps'>) {
+export function setLabel({ kg, reps, measurement }: Pick<Entry, 'kg' | 'reps' | 'measurement'>) {
+  if (measurement) return measurement;
   if (reps === null) return `${kg} kg`;
   return `${kg === null ? '' : `${kg} kg × `}${reps} ${reps === 1 ? 'rep' : 'reps'}`;
 }
