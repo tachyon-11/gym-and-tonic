@@ -1,7 +1,8 @@
 import * as Location from 'expo-location';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { AppState, Image, Platform, Pressable, Text, View } from 'react-native';
+import { AppState, Image, Platform, Text, View } from 'react-native';
+import { Roster } from './Gym';
 import {
   initial,
   intents,
@@ -128,6 +129,8 @@ export function LiveGym({ p, token, onDemo }: Props) {
 
   return (
     <>
+      <Text style={s.title}>Here now</Text>
+      {phase === 'off' && <Button title="Explore demo gym" onPress={onDemo} />}
       <View style={{ gap: 4 }}>
         <Text style={s.name}>{zoneName} · 100 m</Text>
         <Text style={s.copy}>Residential complex, not a verified gym.</Text>
@@ -150,7 +153,6 @@ export function LiveGym({ p, token, onDemo }: Props) {
               {message}
             </Text>
           )}
-          <Button title="Try demo" onPress={onDemo} />
         </>
       ) : phase === 'leaving' ? (
         <Text style={s.copy}>Leaving…</Text>
@@ -197,25 +199,7 @@ export function LiveGym({ p, token, onDemo }: Props) {
             </View>
           )}
           {visit?.state === 'inside' && (
-            <View style={s.card}>
-              <Text style={s.label}>PEOPLE HERE</Text>
-              {!visit.members.length && <Text style={s.copy}>No visible profiles yet.</Text>}
-              {visit.members.map((m) => (
-                <Pressable
-                  key={m.id}
-                  accessibilityRole="button"
-                  style={s.row}
-                  onPress={() => select(m.id)}
-                >
-                  <Photo data={m.photo} />
-                  <View style={s.fill}>
-                    <Text style={s.name}>{m.name}</Text>
-                    <Text style={s.copy}>{m.modes.join(' · ')}</Text>
-                  </View>
-                  <Text style={s.buttonText}>View</Text>
-                </Pressable>
-              ))}
-            </View>
+            <Roster members={visit.members} onSelect={(m) => select(m.id)} />
           )}
         </>
       )}

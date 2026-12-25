@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -45,7 +45,13 @@ export function VoiceReview({ draft, onClose, onSave }: Props) {
     expand(!rows[i].basis || !rows[i].equipment || !rows[i].name);
   }
   const timed = selected?.basis === 'Hold' || selected?.basis === 'Cardio';
-  const close = () => (selected ? edit(-1) : onClose());
+  function close() {
+    if (selected) return edit(-1);
+    Alert.alert('Discard sets?', 'Nothing has been saved.', [
+      { text: 'Keep reviewing', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: onClose },
+    ]);
+  }
   return (
     <Modal transparent animationType="slide" onRequestClose={close}>
       <KeyboardAvoidingView

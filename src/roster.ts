@@ -1,0 +1,110 @@
+import type { Member } from './LiveGymSession';
+
+export const filters = ['Everyone', 'Alternates', 'Spotters', 'Partners'] as const;
+export type Filter = (typeof filters)[number];
+export const labels: Record<string, string> = {
+  Alternate: 'Open to alternates',
+  Spotting: 'Happy to spot',
+  'Need a spot': 'Looking for a spot',
+  Partner: 'Train together',
+  Solo: 'Solo today',
+};
+
+export function status(modes: string[]) {
+  if (modes.includes('Solo')) return labels.Solo;
+  return modes.map((mode) => labels[mode] ?? mode).join(' · ');
+}
+
+export function toggleIntent(previous: string[], mode: string) {
+  const other = mode === 'Solo' ? previous : previous.filter((m) => m !== 'Solo');
+  const next = other.includes(mode) ? other.filter((m) => m !== mode) : [...other, mode];
+  return next.length ? next : ['Solo'];
+}
+
+export function filterRoster(members: Member[], filter: Filter, hidden: string[] = []) {
+  const mode = { Everyone: '', Alternates: 'Alternate', Spotters: 'Spotting', Partners: 'Partner' }[
+    filter
+  ];
+  return members.filter(
+    (member) =>
+      !hidden.includes(member.id) &&
+      (!mode || (!member.modes.includes('Solo') && member.modes.includes(mode))),
+  );
+}
+
+export type Fit = { score: number; reason: string };
+export type Comparison = { today: Fit | null; regular: Fit | null };
+
+// Recorded pilot scores for synthetic viewer Ari. A missing verdict is not a zero.
+export const examples: Record<string, Comparison> = {
+  mira: {
+    today: { score: 68, reason: 'Both doing bench' },
+    regular: { score: 68, reason: 'Different usual training windows' },
+  },
+  kabir: {
+    today: { score: 60, reason: '' },
+    regular: { score: 69, reason: 'Shared goal: strength' },
+  },
+  dev: { today: null, regular: { score: 32, reason: 'Shared goal: strength' } },
+  tara: { today: { score: 25, reason: '' }, regular: { score: 33, reason: '' } },
+};
+
+const base = {
+  photo: '',
+  experience: 'Intermediate',
+  goal: 'Strength',
+  split: 'Upper / lower',
+  window: 'Mornings',
+  frequency: '4 days a week',
+  regularity: '',
+  next: '',
+};
+export const demoPeople: Member[] = [
+  {
+    ...base,
+    id: 'mira',
+    name: 'Mira',
+    modes: ['Alternate'],
+    window: 'Evenings',
+    note: 'Anyone want to share the bench?',
+    current: 'Bench press',
+    next: 'Incline press',
+    regularity: '4 of 4 weeks active',
+    bio: 'My first few months here I was too shy to ask for a spot. Now I’m happy to take turns between sets.',
+  },
+  {
+    ...base,
+    id: 'kabir',
+    name: 'Kabir',
+    modes: ['Alternate'],
+    current: 'Squat',
+    note: 'Two more sets on the rack.',
+    regularity: '3 of 4 weeks active',
+    bio: 'Before work is my quiet hour. I like long rests and a quick hello between sets.',
+  },
+  {
+    ...base,
+    id: 'dev',
+    name: 'Dev',
+    modes: ['Spotting'],
+    current: 'Bench press',
+    experience: 'Advanced',
+    split: 'Push / pull / legs',
+    frequency: '5 days a week',
+    note: 'Happy to help on your last set.',
+    bio: 'I’ve been training here for two years. Wave between sets if you want a spot.',
+  },
+  {
+    ...base,
+    id: 'tara',
+    name: 'Tara',
+    modes: ['Partner'],
+    current: 'Stretching',
+    note: '',
+    goal: 'Mobility',
+    split: 'Mobility',
+    window: 'Midday',
+    frequency: '3 days a week',
+    bio: 'Weekend runner. I’m working on hip mobility between long runs.',
+  },
+];
