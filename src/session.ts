@@ -116,7 +116,7 @@ export const sample: Profile = {
 export function best(history: Entry[], lift: string) {
   return Math.max(0, ...history.filter((e) => e.lift === lift).map((e) => e.kg ?? 0));
 }
-const members = [
+export const demoMembers = [
   {
     name: 'Arjun S.',
     gym: 0,
@@ -165,7 +165,7 @@ const members = [
 
 export function matches(p: Profile, day: Workout, gym: number, recurring = false) {
   const prs = lifts.map((lift) => best(p.history, lift));
-  return members
+  return demoMembers
     .filter((m) => m.gym === gym)
     .flatMap((m) => {
       const common = p.goals.filter((goal) => m.goals.includes(goal));

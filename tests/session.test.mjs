@@ -123,7 +123,41 @@ test('workout dictation routes several lifts and rejects partial or unnamed resu
   assert.equal(parseWorkout('Bench 8 at 25kg then squats 3 sets', moves), undefined);
   assert.equal(parseWorkout('3 sets of 8 at 25kg', moves), undefined);
 });
-import { lastSet, weeklyStats } from '../src/stats.ts';
+import { lastSet, progressRange, weeklyStats } from '../src/stats.ts';
+
+test('rolling presets include today and handle leap years and short months', () => {
+  const now = new Date(2024, 2, 31, 12);
+  assert.deepEqual(progressRange('Last week', now).start, new Date(2024, 2, 25));
+  assert.deepEqual(progressRange('Last 4 weeks', now).start, new Date(2024, 2, 4));
+  assert.deepEqual(progressRange('Last month', now).start, new Date(2024, 2, 1));
+  assert.equal(progressRange('Last week', now).end.getTime(), now.getTime());
+});
+
+test('custom ranges include both local days and clip partial weeks for runs and sets', () => {
+  const now = new Date(2026, 11, 25, 8);
+  const period = { from: '2026-12-20', to: '2026-12-21' };
+  const { start, end } = progressRange(period, now);
+  const entries = [19, 20, 21, 22].map((day) => ({
+    date: new Date(2026, 11, day, 23, 59, 59, 999).toISOString(),
+    lift: 'Bench',
+    reps: 5,
+    kg: 20,
+  }));
+  const stats = weeklyStats(entries, start, end, [
+    { date: start.toISOString(), km: 3, minutes: 18 },
+  ]);
+  assert.equal(stats.volume, 200);
+  assert.deepEqual(
+    stats.buckets.map((b) => b.days.size),
+    [1, 1],
+  );
+  assert.equal(stats.buckets[0].runs.length, 1);
+  const oneDay = progressRange({ ...period, from: period.to }, now);
+  assert.equal(weeklyStats(entries, oneDay.start, oneDay.end).sets.length, 1);
+  for (const to of ['2026-12-19', '2026-12-26', '2026-02-30', '']) {
+    assert.equal(progressRange({ ...period, to }, now), null);
+  }
+});
 
 test('progress counts distinct training days, volume, custom moves and Monday boundaries', () => {
   const day = new Date(2026, 11, 21, 9);

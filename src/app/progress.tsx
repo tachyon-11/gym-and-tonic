@@ -1,12 +1,75 @@
-import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { type ComponentRef, useRef, useState } from 'react';
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import Svg, { Circle, G, Line, Polygon, Polyline, Text as Label } from 'react-native-svg';
 import { usePreview } from '../preview';
 import { setLabel } from '../sets';
 import { Progress } from '../Training';
-import { Button, Choices, useTheme, toggle } from '../ui';
-import { exampleHistory, muscles, weeklyStats } from '../stats';
+import { Button, Choices, Field, useTheme, toggle } from '../ui';
+import {
+  exampleHistory,
+  muscles,
+  presets,
+  progressRange,
+  weeklyStats,
+  type Period,
+} from '../stats';
+
+function DateField({
+  label,
+  value,
+  onChange,
+  max,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  max: string;
+}) {
+  const { s, ink, inset, dark } = useTheme();
+  if (Platform.OS !== 'web')
+    return (
+      <Field
+        label={label}
+        value={value}
+        placeholder="YYYY-MM-DD"
+        maxLength={10}
+        onChangeText={onChange}
+      />
+    );
+  return (
+    <View style={{ gap: 5 }}>
+      <Text style={s.copy}>{label}</Text>
+      <input
+        aria-label={label}
+        type="date"
+        max={max}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        style={{
+          background: inset,
+          color: ink,
+          colorScheme: dark ? 'dark' : 'light',
+          border: 0,
+          borderRadius: 11,
+          padding: 10,
+          minHeight: 44,
+          boxSizing: 'border-box',
+          fontSize: 16,
+        }}
+      />
+    </View>
+  );
+}
 
 function Radar({ values }: { values: number[] }) {
   const { mint, line, muted } = useTheme();
@@ -62,7 +125,7 @@ function Radar({ values }: { values: number[] }) {
 
 type Series = { name: string; color: string; values: (number | null)[] };
 
-function Trend({ series }: { series: Series[] }) {
+function Trend({ series, first, last }: { series: Series[]; first: string; last: string }) {
   const { ink, line, muted } = useTheme();
   const nums = series.flatMap(({ values }) => values.filter((v) => v !== null));
   const max = Math.max(...nums),
@@ -88,7 +151,7 @@ function Trend({ series }: { series: Series[] }) {
             ? []
             : [
                 {
-                  x: left + (i * (308 - left)) / (weeks - 1),
+                  x: weeks === 1 ? (left + 308) / 2 : left + (i * (308 - left)) / (weeks - 1),
                   y: max === min ? 72 : 120 - ((v - min) * 96) / (max - min),
                   v,
                 },
@@ -126,10 +189,10 @@ function Trend({ series }: { series: Series[] }) {
         );
       })}
       <Label x={left} y={148} fontSize={11} fill={muted}>
-        {weeks - 1}w ago
+        {first}
       </Label>
       <Label x={315} y={148} textAnchor="end" fontSize={11} fill={muted}>
-        This week
+        {last}
       </Label>
     </Svg>
   );
@@ -138,8 +201,12 @@ function Trend({ series }: { series: Series[] }) {
 export default function ProgressScreen() {
   const { s, mint, ink, muted, inset, chart: colors } = useTheme();
   const { p, update, token } = usePreview();
-  const [weeks, setWeeks] = useState(4);
-  const [rangeOpen, setRangeOpen] = useState(false);
+  const [period, setPeriod] = useState<Period>('Last 4 weeks');
+  const [custom, setCustom] = useState<{ from: string; to: string }>();
+  const trigger = useRef<ComponentRef<typeof Pressable>>(null);
+  const [anchor, setAnchor] = useState<{ top: number; right: number }>();
+  const { width, height } = useWindowDimensions();
+  const closeRange = () => setAnchor(undefined);
   const [mode, setMode] = useState('Body part');
   const [exercises, setExercises] = useState(['Bench']);
   const [expanded, setExpanded] = useState(false);
@@ -151,12 +218,30 @@ export default function ProgressScreen() {
     !p.runs?.length &&
     !p.history.some((e) => e.date !== 'Demo');
   const today = new Date();
+  const range = progressRange(period, today)!;
+  const iso = (date: Date) => date.toLocaleDateString('sv-SE');
+  const label = (date: Date) =>
+    date.toLocaleDateString(undefined, {
+      day: 'numeric',
+      month: 'short',
+      year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric',
+    });
+  const first = label(range.start);
+  const last = label(range.end);
+  const title = typeof period === 'string' ? period : first === last ? first : `${first} – ${last}`;
+  const valid = custom && progressRange(custom, today);
   const { buckets, volume, sets, distribution, unassigned } = weeklyStats(
     sample ? examples : p.history,
-    weeks,
-    today,
+    range.start,
+    range.end,
     p.runs,
   );
+  const weeks = buckets.length;
+  const weekLabel = (index: number) => {
+    const monday = new Date(buckets[index].end);
+    monday.setDate(monday.getDate() - 7);
+    return today < buckets[index].end ? 'This week' : `Week of ${label(monday)}`;
+  };
   const moves = Array.from(new Set(sets.map((e) => e.lift)));
   const available = exercises.filter((name) => moves.includes(name));
   const chosen = available.length ? available : moves.slice(0, 1);
@@ -182,31 +267,124 @@ export default function ProgressScreen() {
     <>
       <View style={s.row}>
         <Text style={[s.title, s.fill]}>Progress</Text>
-        <Text style={[s.label, { color: mint }]}>{sample ? 'SAMPLE DATA' : 'YOUR LOG'}</Text>
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Range: Last ${weeks} weeks`}
-        aria-expanded={rangeOpen}
-        onPress={() => setRangeOpen(!rangeOpen)}
-        style={[s.button, s.row]}
-      >
-        <Text style={[s.buttonText, s.fill]}>Range</Text>
-        <Text style={s.copy}>Last {weeks} weeks</Text>
-        <Feather name={rangeOpen ? 'chevron-up' : 'chevron-down'} size={18} color={ink} />
-      </Pressable>
-      {rangeOpen && (
-        <Choices
-          items={['4 weeks', '8 weeks', '12 weeks']}
-          selected={[`${weeks} weeks`]}
-          pick={(value) => {
-            setWeeks(parseInt(value, 10));
-            setRangeOpen(false);
+        <Pressable
+          ref={trigger}
+          accessibilityRole="button"
+          accessibilityLabel={`Range: ${title}`}
+          aria-expanded={!!anchor}
+          onPress={() => {
+            setCustom(typeof period === 'string' ? undefined : period);
+            trigger.current?.measureInWindow((x, y, w, h) => {
+              setAnchor({ top: y + h + 4, right: width - x - w });
+            });
           }}
-        />
+          style={[s.row, { minHeight: 44, gap: 5, maxWidth: '60%' }]}
+        >
+          <Text style={[s.buttonText, { color: mint, flexShrink: 1, textAlign: 'right' }]}>
+            {title}
+          </Text>
+          <Feather name={anchor ? 'chevron-up' : 'chevron-down'} size={16} color={mint} />
+        </Pressable>
+      </View>
+      {anchor && (
+        <Modal transparent onRequestClose={closeRange}>
+          <View
+            style={[
+              s.fill,
+              {
+                alignItems: 'flex-end',
+                paddingTop: Math.max(12, Math.min(anchor.top, height - 360)),
+                paddingRight: Math.max(12, Math.min(anchor.right, width - 272)),
+                paddingBottom: 16,
+              },
+            ]}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close date range"
+              onPress={closeRange}
+              style={[StyleSheet.absoluteFill, { backgroundColor: '#0003' }]}
+            />
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              style={{ flexGrow: 0, width: Math.min(260, width - 24), borderRadius: 16 }}
+              contentContainerStyle={s.card}
+            >
+              {custom ? (
+                <>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setCustom(undefined)}
+                    style={[s.row, { minHeight: 44 }]}
+                  >
+                    <Feather name="chevron-left" size={18} color={mint} />
+                    <Text style={s.buttonText}>Custom dates</Text>
+                  </Pressable>
+                  <DateField
+                    label="From"
+                    value={custom.from}
+                    max={iso(today)}
+                    onChange={(from) => setCustom({ ...custom, from })}
+                  />
+                  <DateField
+                    label="To"
+                    value={custom.to}
+                    max={iso(today)}
+                    onChange={(to) => setCustom({ ...custom, to })}
+                  />
+                  {!valid && (
+                    <Text accessibilityRole="alert" style={s.error}>
+                      Use valid dates in order, ending today or earlier.
+                    </Text>
+                  )}
+                  <Button
+                    title="Apply range"
+                    active
+                    disabled={!valid}
+                    onPress={() => {
+                      setPeriod(custom);
+                      closeRange();
+                    }}
+                  />
+                </>
+              ) : (
+                <View>
+                  {[...presets, 'Custom dates' as const].map((item) => (
+                    <Pressable
+                      key={item}
+                      accessibilityRole="button"
+                      accessibilityLabel={item}
+                      accessibilityState={{ selected: period === item }}
+                      style={[s.row, { minHeight: 44 }]}
+                      onPress={() => {
+                        if (item === 'Custom dates') {
+                          setCustom({ from: iso(range.start), to: iso(range.end) });
+                        } else {
+                          setPeriod(item);
+                          closeRange();
+                        }
+                      }}
+                    >
+                      <Text style={[s.buttonText, s.fill, period === item && { color: mint }]}>
+                        {item}
+                      </Text>
+                      {period === item && <Feather name="check" size={18} color={mint} />}
+                      {item === 'Custom dates' && (
+                        <Feather name="chevron-right" size={18} color={muted} />
+                      )}
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </ScrollView>
+          </View>
+        </Modal>
       )}
       <View style={s.card}>
-        <Text style={s.label}>CONSISTENCY</Text>
+        <View style={s.row}>
+          <Text style={[s.label, s.fill]}>CONSISTENCY</Text>
+          <Text style={[s.label, { color: mint }]}>{sample ? 'SAMPLE DATA' : 'YOUR LOG'}</Text>
+        </View>
         <View style={s.row}>
           {[
             [activeDays, 'Days'],
@@ -219,9 +397,17 @@ export default function ProgressScreen() {
             </View>
           ))}
         </View>
-        <View style={[s.row, { alignItems: 'flex-end', gap: 5 }]}>
+        <ScrollView
+          horizontal
+          contentContainerStyle={[s.row, { flexGrow: 1, alignItems: 'flex-end', gap: 5 }]}
+        >
           {buckets.map(({ days }, i) => (
-            <View key={i} style={[s.fill, { alignItems: 'center', gap: 5 }]}>
+            <View
+              key={i}
+              accessible
+              accessibilityLabel={`${weekLabel(i)}, ${days.size} days`}
+              style={[s.fill, { minWidth: 14, alignItems: 'center', gap: 5 }]}
+            >
               <Text style={s.copy}>{days.size}</Text>
               <View
                 style={{
@@ -233,13 +419,13 @@ export default function ProgressScreen() {
               />
             </View>
           ))}
-        </View>
+        </ScrollView>
         <View style={s.row}>
-          <Text style={[s.copy, s.fill]}>{weeks - 1}w ago</Text>
-          <Text style={s.copy}>This week</Text>
+          <Text style={[s.copy, s.fill]}>{first}</Text>
+          {first !== last && <Text style={s.copy}>{last}</Text>}
         </View>
         <Text style={s.label}>
-          THIS WEEK · {buckets[weeks - 1].days.size}
+          {weekLabel(weeks - 1).toUpperCase()} · {buckets[weeks - 1].days.size}
           {p.days.length ? ` / ${p.days.length}` : ''} DAYS
         </Text>
         <View style={s.row}>
@@ -247,17 +433,18 @@ export default function ProgressScreen() {
             const week = buckets[weeks - 1];
             const date = new Date(week.end);
             date.setDate(date.getDate() - 7 + i);
+            const outside = date < range.start || date > range.end;
             const trained = week.days.has(date.toDateString());
             return (
               <View
                 key={i}
                 accessible
-                accessibilityLabel={`${date.toDateString()}, ${trained ? 'trained' : date > today ? 'upcoming' : 'no log'}`}
+                accessibilityLabel={`${date.toDateString()}, ${trained ? 'trained' : outside ? 'outside range' : 'no log'}`}
                 style={[s.fill, { alignItems: 'center', gap: 6 }]}
               >
                 <Text style={s.label}>{label}</Text>
                 <Feather
-                  name={trained ? 'check-circle' : 'circle'}
+                  name={trained ? 'check-circle' : outside ? 'minus' : 'circle'}
                   size={19}
                   color={trained ? mint : muted}
                 />
@@ -330,7 +517,6 @@ export default function ProgressScreen() {
             {series.map(({ name, color, values }) => {
               const index = values.findLastIndex((value) => value !== null);
               const latest = values[index];
-              const weeksAgo = values.length - 1 - index;
               return (
                 <View key={name} style={s.row}>
                   <View
@@ -341,14 +527,14 @@ export default function ProgressScreen() {
                     <Text style={s.copy}>
                       {latest == null
                         ? 'No weight'
-                        : `${Number(latest.toFixed(1))} ${unit} · ${weeksAgo ? `${weeksAgo} ${weeksAgo === 1 ? 'week' : 'weeks'} ago` : 'This week'}`}
+                        : `${Number(latest.toFixed(1))} ${unit} · ${weekLabel(index)}`}
                     </Text>
                   </View>
                 </View>
               );
             })}
             {series.some((line) => line.values.some((v) => v !== null)) ? (
-              <Trend series={series} />
+              <Trend series={series} first={first} last={first === last ? '' : last} />
             ) : (
               <Text style={s.copy}>No weights logged. Select Most reps to view your trend.</Text>
             )}

@@ -54,7 +54,8 @@ from Device Manager, and press `a` in the Expo terminal. For Expo Go on a
 phone, start Expo with `npm start -- --lan` on a trusted network instead.
 
 Tap the avatar for Profile and open Circle for the demo inbox after adding
-a partner. Sample insights, routine templates, record selection
+a partner. An empty Circle previews sample training partners without adding
+them to your crew. Sample insights, routine templates, record selection
 and partner messages remain previews.
 Profile → Appearance previews System (default), Light or Dark across the
 app. Save profile to keep it locally or Discard to restore the previous theme.
@@ -139,8 +140,10 @@ After Save succeeds, the proxy sends session metrics, exercise names and comment
 to Sarvam, not the profile, place or session title. Recaps are cached separately
 on the device. If unavailable, open the session to retry without saving again.
 
-Progress defaults to the last 4 calendar weeks, including this week.
-Tap Range to choose 4, 8 or 12 weeks starting Monday. Volume is kg × reps; muscle distribution
+Progress defaults to the last 4 weeks (28 days including today).
+Tap the period beside Progress for a rolling week, 4 weeks, 1 month,
+or inclusive custom dates. Charts group the selected days into Monday–Sunday
+weeks, with partial weeks at the edges. Volume is kg × reps; muscle distribution
 assigns each recognized exercise to one primary group. Exercise trends show
 weekly best weight, total volume or most reps. Open the exercise dropdown
 to compare multiple lifts on the same scale. Older locale-formatted dates
