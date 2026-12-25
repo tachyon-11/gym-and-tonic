@@ -18,7 +18,7 @@ import {
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { best, lifts } from './session';
-import { type Panel, routines, usePreview } from './preview';
+import { type Panel, routinePlan, routines, usePreview } from './preview';
 import { Button, Choices, Field, useTheme, toggle } from './ui';
 
 function RecordEditor() {
@@ -59,10 +59,12 @@ const setStyles = StyleSheet.create({
 function Exercise({
   name,
   sets,
+  plan,
   setSets,
 }: {
   name: string;
   sets: SetRow[];
+  plan?: { kg: number | null; reps: number | null }[];
   setSets: (sets: SetRow[]) => void;
 }) {
   const { s, mint, muted, danger } = useTheme();
@@ -87,7 +89,7 @@ function Exercise({
               value={set.kg}
               onChangeText={(kg) => edit(i, { kg })}
               keyboardType="decimal-pad"
-              placeholder="—"
+              placeholder={plan?.[i]?.kg?.toString() ?? '—'}
               placeholderTextColor={muted}
               style={[s.input, setStyles.cell]}
             />
@@ -95,7 +97,7 @@ function Exercise({
               accessibilityLabel={`${name} set ${i + 1} reps`}
               keyboardType="number-pad"
               value={set.reps}
-              placeholder="—"
+              placeholder={plan?.[i]?.reps?.toString() ?? '—'}
               placeholderTextColor={muted}
               onChangeText={(reps) => edit(i, { reps })}
               style={[s.input, setStyles.cell]}
@@ -157,7 +159,11 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
   const { s, mint } = useTheme();
   const { p, update } = usePreview();
   const initial = title === 'Edit routine' || title === 'Workout' ? routines[routine] : undefined;
-  const [moves, setMoves] = useState(initial?.moves ?? []);
+  const template = initial && routinePlan(p, initial);
+  const [moves, setMoves] = useState(template?.moves ?? []);
+  function setRowsFor(move: string) {
+    return rows[move] ?? template?.plan?.[move]?.map(() => emptySet) ?? defaults;
+  }
   const [picking, setPicking] = useState(!initial);
   const [rows, setRows] = useState<Record<string, SetRow[]>>({});
   const [text, setText] = useState('');
@@ -177,7 +183,7 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
     setMoves([...new Set([...moves, ...Object.keys(result)])]);
     const next = { ...rows };
     for (const [move, sets] of Object.entries(result)) {
-      next[move] = mergeSets(rows[move] ?? (moves.includes(move) ? defaults : []), sets);
+      next[move] = mergeSets(moves.includes(move) ? setRowsFor(move) : [], sets);
     }
     setRows(next);
     setPicking(false);
@@ -202,8 +208,8 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
     name !== (initial?.name ?? '') ||
     !!place ||
     !!comment ||
-    moves.length !== (initial?.moves.length ?? 0) ||
-    moves.some((move, index) => move !== initial?.moves[index]) ||
+    moves.length !== (template?.moves.length ?? 0) ||
+    moves.some((move, index) => move !== template?.moves[index]) ||
     Boolean(text || date || km || minutes || effort || Object.keys(rows).length);
   useEffect(() => onDraftChange(dirty), [dirty, onDraftChange]);
   function log() {
@@ -264,7 +270,9 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
         .filter(({ set }) => set.kg.trim() || set.reps.trim() || set.note?.trim()),
     );
     if (!entries.length || entries.some(({ set }) => !validSet(set))) {
-      setError('Enter 1–999 reps for each used set. Weight is optional, up to 1500 kg.');
+      setError(
+        'Enter weight (up to 1500 kg), reps (1–999), or both for each logged set. Leave skipped sets blank.',
+      );
       return;
     }
     update(
@@ -279,12 +287,12 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
             effort: effort ? Number(effort) : undefined,
             note: set.note?.trim() || undefined,
             kg: set.kg ? Number(set.kg) : null,
-            reps: Number(set.reps),
+            reps: set.reps ? Number(set.reps) : null,
             date: when.toISOString(),
           })),
         ],
       },
-      { kind: 'workout', sets: entries.length, id: sessionId, summarize },
+      { kind: 'workout', sets: entries.length, id: sessionId, summarize, routine: initial?.name },
     );
     close();
     router.navigate('/progress');
@@ -432,7 +440,8 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
             <Exercise
               name={move}
               key={move}
-              sets={rows[move] ?? defaults}
+              sets={setRowsFor(move)}
+              plan={template?.plan?.[move]}
               setSets={(next) => {
                 setPrevious(undefined);
                 setFilled('');

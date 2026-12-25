@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import Svg, { Circle, G, Line, Polygon, Polyline, Text as Label } from 'react-native-svg';
 import { usePreview } from '../preview';
+import { setLabel } from '../sets';
 import { Progress } from '../Training';
 import { Button, Choices, useTheme, toggle } from '../ui';
 import { exampleHistory, muscles, weeklyStats } from '../stats';
@@ -159,12 +160,15 @@ export default function ProgressScreen() {
     name,
     color: colors[index] ?? `hsl(${(index * 137) % 360}, 80%, 43%)`,
     values: buckets.map((bucket) => {
-      const entries = bucket.sets.filter((e) => e.lift === name);
+      const entries = bucket.sets.filter(
+        (e) => e.lift === name && (metric === 'Top weight' || e.reps !== null),
+      );
       if (!entries.length) return null;
-      if (metric === 'Most reps') return Math.max(...entries.map((e) => e.reps));
+      if (metric === 'Most reps') return Math.max(...entries.map((e) => e.reps ?? 0));
       const weighted = entries.filter((e) => e.kg !== null);
       if (!weighted.length) return null;
-      if (metric === 'Volume') return weighted.reduce((sum, e) => sum + (e.kg ?? 0) * e.reps, 0);
+      if (metric === 'Volume')
+        return weighted.reduce((sum, e) => sum + (e.kg ?? 0) * (e.reps ?? 0), 0);
       return Math.max(...weighted.map((e) => e.kg ?? 0));
     }),
   }));
@@ -309,7 +313,9 @@ export default function ProgressScreen() {
               const weeksAgo = values.length - 1 - index;
               return (
                 <View key={name} style={s.row}>
-                  <View style={{ backgroundColor: color, width: 12, height: 12, borderRadius: 6 }} />
+                  <View
+                    style={{ backgroundColor: color, width: 12, height: 12, borderRadius: 6 }}
+                  />
                   <View style={s.fill}>
                     <Text style={s.buttonText}>{name}</Text>
                     <Text style={s.copy}>
@@ -339,9 +345,7 @@ export default function ProgressScreen() {
                       {new Date(entry.date).toLocaleDateString()}
                       {entry.setNumber ? ` · Set ${entry.setNumber}` : ''}
                     </Text>
-                    <Text style={s.buttonText}>
-                      {entry.kg === null ? `${entry.reps} reps` : `${entry.kg} kg × ${entry.reps}`}
-                    </Text>
+                    <Text style={s.buttonText}>{setLabel(entry)}</Text>
                   </View>
                   {!!entry.note && <Text style={[s.copy, { color: mint }]}>{entry.note}</Text>}
                 </View>

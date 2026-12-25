@@ -43,7 +43,7 @@ export function weeklyStats(history: Entry[], weeks: number, today = new Date(),
     sets,
     distribution,
     unassigned: sets.length - distribution.reduce((sum, count) => sum + count, 0),
-    volume: sets.reduce((sum, e) => sum + (e.kg ?? 0) * e.reps, 0),
+    volume: sets.reduce((sum, e) => sum + (e.kg ?? 0) * (e.reps ?? 0), 0),
   };
 }
 

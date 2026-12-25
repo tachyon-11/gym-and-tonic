@@ -4,6 +4,7 @@ import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { metrics, recapKey, savedSessions, sessionTime, type Session } from './history';
 import { usePreview } from './preview';
+import { setLabel } from './sets';
 import { Button, useTheme } from './ui';
 
 export function SessionList({ recent = false }: { recent?: boolean }) {
@@ -110,8 +111,7 @@ export function SessionDetails({ session }: { session: Session }) {
         <View key={index} style={{ gap: 4 }}>
           {session.sets[index - 1]?.lift !== set.lift && <Text style={s.name}>{set.lift}</Text>}
           <Text style={s.copy}>
-            Set {set.setNumber ?? index + 1} · {set.kg === null ? '' : `${set.kg} kg × `}
-            {set.reps} reps
+            Set {set.setNumber ?? index + 1} · {setLabel(set)}
           </Text>
           {!!set.note && (
             <Text selectable style={[s.copy, { color: mint }]}>

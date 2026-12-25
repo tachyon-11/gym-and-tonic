@@ -47,9 +47,15 @@ export function metrics({ run, sets }: Session) {
     return `${run.km} km · ${run.minutes} min · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} /km`;
   }
 
-  const reps = sets.reduce((sum, set) => sum + set.reps, 0);
-  const volume = sets.reduce((sum, set) => sum + (set.kg ?? 0) * set.reps, 0);
-  return `${sets.length} ${sets.length === 1 ? 'set' : 'sets'} · ${reps} ${reps === 1 ? 'rep' : 'reps'}${volume ? ` · ${Number(volume.toFixed(1)).toLocaleString()} kg × reps` : ''}`;
+  const reps = sets.reduce((sum, set) => sum + (set.reps ?? 0), 0);
+  const volume = sets.reduce((sum, set) => sum + (set.kg ?? 0) * (set.reps ?? 0), 0);
+  return [
+    `${sets.length} ${sets.length === 1 ? 'set' : 'sets'}`,
+    reps && `${reps} ${reps === 1 ? 'rep' : 'reps'}`,
+    volume && `${Number(volume.toFixed(1)).toLocaleString()} kg × reps`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export function sessionTime(session: Session) {

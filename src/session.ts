@@ -56,7 +56,7 @@ export type Entry = SessionRecord & {
   effort?: number;
   lift: string;
   kg: number | null;
-  reps: number;
+  reps: number | null;
   date: string;
   note?: string;
   setNumber?: number;
@@ -64,6 +64,7 @@ export type Entry = SessionRecord & {
 export type Run = SessionRecord & { date: string; minutes: number; km: number; effort: number };
 export const appearances = ['System', 'Light', 'Dark'] as const;
 export type Profile = {
+  templates?: Record<string, Record<string, Pick<Entry, 'kg' | 'reps'>[]>>;
   appearance?: (typeof appearances)[number];
   runs?: Run[];
   focus?: string[];

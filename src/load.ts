@@ -71,6 +71,7 @@ export function tonicLoad(p: Profile, now = new Date()) {
       work.set(name, (work.get(name) ?? 0) + points);
     }
     for (const set of sets) {
+      if (set.reps === null) continue;
       const part = exerciseCatalog[set.lift]?.muscle;
       const ratio = set.kg ? relative(set.kg, ref.get(set.lift) ?? 0) : 1;
       const effort = (set.effort ?? 6) / 6;

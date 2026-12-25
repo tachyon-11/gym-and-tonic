@@ -1,8 +1,43 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classify, detectWorkout, matches, nearby, sample, best } from '../src/session.ts';
-import { mergeSets, parseSets, parseWorkout } from '../src/sets.ts';
+import {
+  mergeSets,
+  parseSets,
+  parseWorkout,
+  setLabel,
+  validSet,
+  workoutTemplate,
+} from '../src/sets.ts';
 import { metrics, savedSessions, shortSummary, summaryInput } from '../src/history.ts';
+
+test('partial sets retain only known metrics without counting missing reps as volume', () => {
+  assert.ok(validSet({ kg: '22.5', reps: '' }));
+  assert.ok(validSet({ kg: '', reps: '7' }));
+  assert.ok(!validSet({ kg: '', reps: '' }));
+  assert.ok(!validSet({ kg: '15', reps: '0' }));
+  assert.ok(!validSet({ kg: '1501', reps: '' }));
+  const sets = [
+    { kg: 22.5, reps: null },
+    { kg: null, reps: 7 },
+  ];
+  assert.deepEqual(sets.map(setLabel), ['22.5 kg', '7 reps']);
+  assert.equal(metrics({ sets }), '2 sets · 7 reps');
+});
+
+test('template keeps only logged targets, in order, without comments or session metadata', () => {
+  const entry = { lift: 'Bench', kg: 30, reps: 8, note: 'Easy', sessionId: 'a' };
+  assert.deepEqual(
+    workoutTemplate([entry, { ...entry, reps: null }, { ...entry, lift: 'Squat', kg: null }]),
+    {
+      Bench: [
+        { kg: 30, reps: 8 },
+        { kg: 30, reps: null },
+      ],
+      Squat: [{ kg: null, reps: 8 }],
+    },
+  );
+});
 
 test('saved sessions separate same-date logs and group legacy sets without demo rows', () => {
   const date = '2026-12-20T12:00:00.000Z';

@@ -76,9 +76,11 @@ For individual updates, say “Incline bench first set 10 reps feeling good”
 or “Incline bench second set 8 reps at 25 kg note rep 7 was slow”. Numbered
 updates keep other rows intact. Tap the comment icon to enter a note manually.
 Review or undo the fill. Start and Log sessions can add sets to
-Progress via Review in Progress → Save workout. Sets without weight count
-toward reps and training days but not volume or weight records;
-template edits are temporary.
+Progress via Review in Progress → Save workout. Skip unused rows and exercises.
+Enter weight, reps or both. Only sets with both count toward volume.
+When starting from a routine, Save values only keeps the plan unchanged.
+Update template replaces that routine with just the logged exercises and sets
+when Save workout succeeds. Planned values appear as hints, not completed sets.
 
 Home → Recent sessions and Routines → Past sessions open saved workouts
 and runs, newest first. New logs include optional session IDs and details

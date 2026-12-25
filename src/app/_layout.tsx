@@ -10,7 +10,8 @@ import { PreviewContext, type Panel, type SessionDraft } from '../preview';
 import { Sheet } from '../Sheet';
 import { recapKey, savedSessions, shortSummary, summaryInput, type Session } from '../history';
 import { tonicRequest } from '../Tonic';
-import { Button, ThemeContext, darkTheme, lightTheme } from '../ui';
+import { Button, Choices, ThemeContext, darkTheme, lightTheme } from '../ui';
+import { workoutTemplate } from '../sets';
 
 const storageKey = 'gym-tonic.profile.v1';
 const tabs = [
@@ -32,6 +33,7 @@ export default function Layout() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [pendingSession, setPendingSession] = useState<SessionDraft>();
+  const [updateTemplate, setUpdateTemplate] = useState(false);
   const [panel, setPanel] = useState<{ title: Panel; routine: number; session?: Session }>();
   const [summaries, setSummaries] = useState<Record<string, { text?: string; error?: string }>>({});
   const [lastSaved, setLastSaved] = useState<Session>();
@@ -74,7 +76,10 @@ export default function Layout() {
     }
     setError('');
     setNotice('');
-    if (sessionDraft) setPendingSession(sessionDraft);
+    if (sessionDraft) {
+      setPendingSession(sessionDraft);
+      setUpdateTemplate(false);
+    }
     setProfile((current) => ({ ...current, ...patch }));
   }
   async function save(next: Profile) {
@@ -87,6 +92,13 @@ export default function Layout() {
     setStatus('saving');
     setError('');
     setNotice('');
+    if (updateTemplate && pendingSession?.kind === 'workout' && pendingSession.routine) {
+      const entries = next.history.filter((entry) => entry.sessionId === pendingSession.id);
+      next = {
+        ...next,
+        templates: { ...next.templates, [pendingSession.routine]: workoutTemplate(entries) },
+      };
+    }
     try {
       await AsyncStorage.setItem(storageKey, JSON.stringify(next));
       setSaved(next);
@@ -228,6 +240,21 @@ export default function Layout() {
                         ? 'Run not saved yet.'
                         : `Workout not saved yet · ${pendingSession.sets} ${pendingSession.sets === 1 ? 'set' : 'sets'}.`}
                     </Text>
+                  )}
+                  {pendingSession?.kind === 'workout' && pendingSession.routine && (
+                    <View pointerEvents={status === 'saving' ? 'none' : 'auto'}>
+                      <Choices
+                        items={['Save values only', 'Update template']}
+                        selected={[updateTemplate ? 'Update template' : 'Save values only']}
+                        pick={(value) => setUpdateTemplate(value === 'Update template')}
+                      />
+                      {updateTemplate && (
+                        <Text style={s.copy}>
+                          Replace {pendingSession.routine} with just the exercises and sets you
+                          logged.
+                        </Text>
+                      )}
+                    </View>
                   )}
                   <View style={s.row}>
                     <Button

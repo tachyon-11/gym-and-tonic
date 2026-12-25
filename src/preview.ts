@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { Profile } from './session';
 import type { Session } from './history';
+import { exerciseCatalog } from './sets';
 
 export const routines = [
   {
@@ -19,6 +20,25 @@ export const routines = [
     targets: ['Quads', 'Hamstrings', 'Glutes'],
   },
 ];
+export function routinePlan(profile: Profile, routine: (typeof routines)[number]) {
+  const plan = profile.templates?.[routine.name];
+  const moves = plan ? Object.keys(plan) : routine.moves;
+  const count = moves.reduce((sum, move) => sum + (plan?.[move]?.length ?? 3), 0);
+  const targets = plan
+    ? [
+        ...new Set(
+          moves.flatMap((move) => {
+            if (move === 'Deadlift') return ['Hamstrings', 'Glutes'];
+            if (move === 'Squat' || move === 'Leg press') return ['Quads', 'Glutes'];
+            if (move === 'Triceps extension') return ['Triceps'];
+            if (move === 'Biceps curl') return ['Biceps'];
+            return [exerciseCatalog[move].muscle];
+          }),
+        ),
+      ]
+    : routine.targets;
+  return { moves, plan, count, targets };
+}
 export type Panel =
   | 'Inbox'
   | 'Ask coach'
@@ -31,7 +51,7 @@ export type Panel =
   | 'Session details'
   | 'Edit records';
 export type SessionDraft = { id: string; summarize: boolean } & (
-  { kind: 'workout'; sets: number } | { kind: 'run' }
+  { kind: 'workout'; sets: number; routine?: string } | { kind: 'run' }
 );
 
 type Preview = {

@@ -1,4 +1,17 @@
+import type { Entry } from './session';
+
 export type SetRow = { kg: string; reps: string; note?: string; position?: number };
+
+export function setLabel({ kg, reps }: Pick<Entry, 'kg' | 'reps'>) {
+  if (reps === null) return `${kg} kg`;
+  return `${kg === null ? '' : `${kg} kg × `}${reps} ${reps === 1 ? 'rep' : 'reps'}`;
+}
+
+export function workoutTemplate(entries: Entry[]) {
+  const plan: Record<string, Pick<Entry, 'kg' | 'reps'>[]> = {};
+  for (const { lift, kg, reps } of entries) (plan[lift] ??= []).push({ kg, reps });
+  return plan;
+}
 
 export const exerciseCatalog: Record<string, { muscle: string; pattern: RegExp }> = {
   Bench: { muscle: 'Chest', pattern: /\b(?<!incline )bench(?: press)?\b/gi },
@@ -77,7 +90,7 @@ const tens: Record<string, number> = {
 export function validSet({ kg, reps }: SetRow) {
   return (
     (!kg || (/^\d+(\.\d+)?$/.test(kg) && Number(kg) > 0 && Number(kg) <= 1500)) &&
-    /^[1-9]\d{0,2}$/.test(reps)
+    (reps ? /^[1-9]\d{0,2}$/.test(reps) : !!kg)
   );
 }
 

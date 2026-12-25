@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import Svg, { Circle, G, Path } from 'react-native-svg';
-import { routines, usePreview } from '../preview';
+import { routinePlan, routines, usePreview } from '../preview';
+import { setLabel } from '../sets';
 import { Training } from '../Training';
 import { SessionList } from '../SessionDetails';
 import { lastSet } from '../stats';
@@ -75,74 +76,79 @@ export default function Routines() {
         </View>
         <Text style={s.copy}>Pick a routine to start your workout.</Text>
       </View>
-      <Text style={s.label}>SAMPLE ROUTINES</Text>
-      {routines.map(({ name, moves, targets }, i) => (
-        <View key={name} style={s.card}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${name}, ${moves.length} exercises, ${moves.length * 3} sets`}
-            accessibilityHint="Toggles muscle targets and exercise details"
-            aria-expanded={selected === i}
-            style={({ pressed }) => [s.row, { minHeight: 48, opacity: pressed ? 0.6 : 1 }]}
-            onPress={() => setSelected(selected === i ? -1 : i)}
-          >
-            <View style={s.fill}>
-              <Text style={s.name}>{name}</Text>
-              <Text style={[s.copy, { color: muted }]}>
-                {moves.length} exercises · {moves.length * 3} sets
-              </Text>
-            </View>
-            <Feather name={selected === i ? 'chevron-up' : 'chevron-down'} color={mint} size={20} />
-          </Pressable>
-          {selected !== i && <Text style={s.copy}>{moves.join(' · ')}</Text>}
-          {selected === i && (
-            <>
-              <MuscleMap targets={targets} />
-              <Text style={[s.copy, { color: mint }]}>{targets.join('  ·  ')}</Text>
-              <View style={s.row}>
-                <Text style={[s.label, s.fill]}>EXERCISE</Text>
-                <Text style={s.label}>PLAN</Text>
+      <Text style={s.label}>ROUTINE TEMPLATES</Text>
+      {routines.map((routine, i) => {
+        const { name } = routine;
+        const { moves, targets, count, plan } = routinePlan(p, routine);
+        const description = `${moves.length} ${moves.length === 1 ? 'exercise' : 'exercises'} · ${count} ${count === 1 ? 'set' : 'sets'}`;
+        return (
+          <View key={name} style={s.card}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${name}, ${description.replace(' · ', ', ')}`}
+              accessibilityHint="Toggles muscle targets and exercise details"
+              aria-expanded={selected === i}
+              style={({ pressed }) => [s.row, { minHeight: 48, opacity: pressed ? 0.6 : 1 }]}
+              onPress={() => setSelected(selected === i ? -1 : i)}
+            >
+              <View style={s.fill}>
+                <Text style={s.name}>{name}</Text>
+                <Text style={[s.copy, { color: muted }]}>{description}</Text>
               </View>
-              {moves.map((move) => {
-                const last = lastSet(p.history, move);
-                return (
-                  <View
-                    key={move}
-                    style={[s.row, { borderTopWidth: 1, borderColor: line, paddingTop: 8 }]}
-                  >
-                    <View style={s.fill}>
-                      <Text style={s.buttonText}>{move}</Text>
-                      <Text style={s.copy}>
-                        {!last
-                          ? 'No previous set'
-                          : last.kg === null
-                            ? `Last set: ${last.reps} reps`
-                            : `Last set: ${last.kg} kg × ${last.reps}`}
+              <Feather
+                name={selected === i ? 'chevron-up' : 'chevron-down'}
+                color={mint}
+                size={20}
+              />
+            </Pressable>
+            {selected !== i && <Text style={s.copy}>{moves.join(' · ')}</Text>}
+            {selected === i && (
+              <>
+                <MuscleMap targets={targets} />
+                <Text style={[s.copy, { color: mint }]}>{targets.join('  ·  ')}</Text>
+                <View style={s.row}>
+                  <Text style={[s.label, s.fill]}>EXERCISE</Text>
+                  <Text style={s.label}>PLAN</Text>
+                </View>
+                {moves.map((move) => {
+                  const last = lastSet(p.history, move);
+                  return (
+                    <View
+                      key={move}
+                      style={[s.row, { borderTopWidth: 1, borderColor: line, paddingTop: 8 }]}
+                    >
+                      <View style={s.fill}>
+                        <Text style={s.buttonText}>{move}</Text>
+                        <Text style={s.copy}>
+                          {last ? `Last set: ${setLabel(last)}` : 'No previous set'}
+                        </Text>
+                      </View>
+                      <Text style={[s.buttonText, { maxWidth: '50%', textAlign: 'right' }]}>
+                        {plan?.[move]?.map(setLabel).join('\n') ?? '3 × 8'}
                       </Text>
                     </View>
-                    <Text style={s.buttonText}>3 × 8</Text>
-                  </View>
-                );
-              })}
-            </>
-          )}
-          <View style={s.row}>
-            <Button
-              icon="edit-2"
-              title={`Edit routine: ${name}`}
-              onPress={() => open('Edit routine', i)}
-            />
-            <View style={s.fill}>
+                  );
+                })}
+              </>
+            )}
+            <View style={s.row}>
               <Button
-                active
-                title="Start workout"
-                accessibilityLabel={`Start workout: ${name}`}
-                onPress={() => open('Workout', i)}
+                icon="edit-2"
+                title={`Edit routine: ${name}`}
+                onPress={() => open('Edit routine', i)}
               />
+              <View style={s.fill}>
+                <Button
+                  active
+                  title="Start workout"
+                  accessibilityLabel={`Start workout: ${name}`}
+                  onPress={() => open('Workout', i)}
+                />
+              </View>
             </View>
           </View>
-        </View>
-      ))}
+        );
+      })}
       <Text style={s.label}>TRAINING TOOLS</Text>
       <Button title="Identify equipment" onPress={() => open('Equipment')} />
       <Button

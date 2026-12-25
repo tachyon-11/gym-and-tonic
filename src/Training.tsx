@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { best, lifts, tags, type Profile } from './session';
-import { validSet } from './sets';
+import { setLabel, validSet } from './sets';
 import { tonicRequest } from './Tonic';
 import { Button, Choices, Field, useTheme, toggle } from './ui';
 
@@ -137,7 +137,7 @@ export function Progress({ p, update }: Props) {
   const entries = p.history.filter((entry) => entry.lift === lift).slice(-6);
   function log() {
     if (!validSet({ kg, reps })) {
-      setError('Use 1–999 whole reps and optionally a positive weight up to 1500 kg.');
+      setError('Enter 1–999 reps, a positive weight up to 1500 kg, or both.');
       return;
     }
     update({
@@ -146,7 +146,7 @@ export function Progress({ p, update }: Props) {
         {
           lift,
           kg: kg ? Number(kg) : null,
-          reps: Number(reps),
+          reps: reps ? Number(reps) : null,
           note: note.trim() || undefined,
           date: new Date().toISOString(),
         },
@@ -169,7 +169,7 @@ export function Progress({ p, update }: Props) {
         <View key={i} style={{ gap: 5 }}>
           <Text style={s.copy}>
             {entry.date.includes('T') ? new Date(entry.date).toLocaleDateString() : entry.date} /{' '}
-            {entry.kg === null ? `${entry.reps} reps` : `${entry.kg} kg × ${entry.reps}`}
+            {setLabel(entry)}
           </Text>
           {!!entry.note && <Text style={s.copy}>{entry.note}</Text>}
           {entry.kg !== null && (
