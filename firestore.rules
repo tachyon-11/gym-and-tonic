@@ -1,0 +1,52 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /owners/{uid}/training/head {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      function head() {
+        return /databases/$(database)/documents/owners/$(uid)/training/head;
+      }
+
+      // One transaction advances the head and creates exactly one change and receipt.
+      function validAppend(next) {
+        let change = /databases/$(database)/documents/owners/$(uid)/training/head/changes/$(next.revision);
+        let receipt = /databases/$(database)/documents/owners/$(uid)/training/head/receipts/$(next.key);
+        return next.keys().hasOnly(['key', 'revision'])
+          && next.key is string && next.key.matches('[a-f0-9-]{36}')
+          && next.revision is int
+          && next.revision == (exists(head()) ? get(head()).data.revision + 1 : 1)
+          && !exists(change) && !exists(receipt)
+          && existsAfter(change) && existsAfter(receipt)
+          && getAfter(change).data.key == next.key
+          && getAfter(receipt).data.revision == next.revision;
+      }
+
+      allow get: if owner();
+      allow create, update: if owner() && validAppend(request.resource.data);
+
+      match /changes/{revision} {
+        allow get: if owner();
+        allow create: if owner()
+          && request.resource.data.keys().hasOnly(['key', 'occurred', 'body'])
+          && request.resource.data.occurred is int && request.resource.data.occurred > 0
+          && request.resource.data.body is string && request.resource.data.body.size() > 0
+          && request.resource.data.key == getAfter(head()).data.key
+          && revision == string(getAfter(head()).data.revision)
+          && (!exists(head()) || get(head()).data.revision < getAfter(head()).data.revision);
+      }
+
+      match /receipts/{key} {
+        allow get: if owner();
+        allow create: if owner()
+          && request.resource.data.keys().hasOnly(['revision'])
+          && request.resource.data.revision is int
+          && key == getAfter(head()).data.key
+          && request.resource.data.revision == getAfter(head()).data.revision
+          && (!exists(head()) || get(head()).data.revision < getAfter(head()).data.revision);
+      }
+    }
+  }
+}

@@ -1,11 +1,20 @@
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Microphone, tonicRequest, useSpokenReply } from './Tonic';
 import { Equipment } from './Equipment';
+import { ExerciseThumbnail } from './ExerciseThumbnail';
 import { uuid } from 'expo';
+import * as Location from 'expo-location';
 import { SessionDetails } from './SessionDetails';
-import type { Session } from './history';
-import { exercises, mergeSets, parseSets, parseWorkout, validSet, type SetRow } from './sets';
+import { clock, type Session } from './history';
+import { lastSet } from './stats';
+import { changedRoutine, exercises, mergeSets, parseSets, parseWorkout, routineTranscript, validSet, workoutTemplate, type SetRow } from './sets';
+import { editContext, planEdits } from './workoutEdits';
 import {
+  AccessibilityInfo,
+  AppState,
+  Animated,
+  Easing,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -18,7 +27,7 @@ import {
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { best, lifts } from './session';
-import { type Panel, routinePlan, routines, usePreview } from './preview';
+import { type Panel, routinePlan, routinesFor, usePreview } from './preview';
 import { Button, Choices, Field, useTheme, toggle } from './ui';
 
 function RecordEditor() {
@@ -53,7 +62,7 @@ const setStyles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   number: { width: 30 },
   cell: { width: 0, minWidth: 0, flex: 1, paddingHorizontal: 6 },
-  action: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
+  action: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });
 
 function Exercise({
@@ -61,85 +70,141 @@ function Exercise({
   sets,
   plan,
   setSets,
+  note,
+  onNote,
+  onRest,
 }: {
   name: string;
   sets: SetRow[];
   plan?: { kg: number | null; reps: number | null }[];
   setSets: (sets: SetRow[]) => void;
+  note?: string;
+  onNote?: (note: string | undefined) => void;
+  onRest?: (until: number) => void;
 }) {
   const { s, mint, muted, danger } = useTheme();
+  const { p, token } = usePreview();
+  const last = onRest && lastSet(p.history, name);
+  const [invalid, setInvalid] = useState('');
   function edit(index: number, patch: Partial<SetRow>) {
+    setInvalid('');
     setSets(sets.map((set, i) => (i === index ? { ...set, ...patch } : set)));
   }
   return (
     <View style={s.card}>
-      <Text style={s.name}>{name}</Text>
+      <View style={s.row}>
+        <Text style={[s.name, s.fill]}>{name}</Text>
+        {onNote && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Comment on ${name}`}
+            style={setStyles.action}
+            onPress={() => onNote(note === '' ? undefined : (note ?? ''))}
+          >
+            <Feather name="message-square" color={note !== undefined ? mint : muted} size={18} />
+          </Pressable>
+        )}
+      </View>
+      {note !== undefined && (
+        <TextInput
+          accessibilityLabel={`${name} comment`}
+          value={note}
+          onChangeText={onNote}
+          multiline
+          placeholder="Exercise note"
+          placeholderTextColor={muted}
+          style={s.input}
+        />
+      )}
       <View style={setStyles.row}>
         <Text style={[s.label, setStyles.number]}>SET</Text>
         <Text style={[s.label, setStyles.cell]}>KG</Text>
         <Text style={[s.label, setStyles.cell]}>REPS</Text>
-        <View style={{ width: 86 }} />
+        <View style={{ width: onRest ? 94 : 44 }} />
       </View>
-      {sets.map((set, i) => (
-        <View key={i} style={{ gap: 6 }}>
-          <View style={setStyles.row}>
-            <Text style={[s.copy, setStyles.number]}>{i + 1}</Text>
-            <TextInput
-              accessibilityLabel={`${name} set ${i + 1} kg`}
-              value={set.kg}
-              onChangeText={(kg) => edit(i, { kg })}
-              keyboardType="decimal-pad"
-              placeholder={plan?.[i]?.kg?.toString() ?? '—'}
-              placeholderTextColor={muted}
-              style={[s.input, setStyles.cell]}
-            />
-            <TextInput
-              accessibilityLabel={`${name} set ${i + 1} reps`}
-              keyboardType="number-pad"
-              value={set.reps}
-              placeholder={plan?.[i]?.reps?.toString() ?? '—'}
-              placeholderTextColor={muted}
-              onChangeText={(reps) => edit(i, { reps })}
-              style={[s.input, setStyles.cell]}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Comment on ${name} set ${i + 1}`}
-              style={setStyles.action}
-              onPress={() => edit(i, { note: set.note === '' ? undefined : (set.note ?? '') })}
-            >
-              <Feather
-                name="message-square"
-                color={set.note !== undefined ? mint : muted}
-                size={18}
+      {sets.map((set, i) => {
+        const hint = last ?? plan?.[i];
+        const kgHint = hint?.kg?.toString() ?? '';
+        const repsHint = hint?.reps?.toString() ?? '';
+        const suggested = !!onRest && !set.kg && !set.reps;
+        const kgValue = suggested ? kgHint : set.kg;
+        const repsValue = suggested ? repsHint : set.reps;
+        return (
+          <View key={i} style={{ gap: 6 }}>
+            <View style={setStyles.row}>
+              <Text style={[s.copy, setStyles.number]}>{i + 1}</Text>
+              <TextInput
+                accessibilityLabel={`${name} set ${i + 1} kg`}
+                value={kgValue}
+                selectTextOnFocus={suggested}
+                onChangeText={(kg) => edit(i, { kg, reps: repsValue, checked: undefined })}
+                keyboardType="decimal-pad"
+                placeholder={onRest ? '—' : kgHint || '—'}
+                placeholderTextColor={muted}
+                style={[s.input, setStyles.cell, suggested && { opacity: 0.72 }]}
               />
-            </Pressable>
-            <Pressable
-              style={setStyles.action}
-              accessibilityRole="button"
-              accessibilityLabel={`Delete ${name} set ${i + 1}`}
-              onPress={() => setSets(sets.filter((_, index) => index !== i))}
-            >
-              <Feather name="trash-2" color={danger} size={18} />
-            </Pressable>
+              <TextInput
+                accessibilityLabel={`${name} set ${i + 1} reps`}
+                keyboardType="number-pad"
+                value={repsValue}
+                selectTextOnFocus={suggested}
+                placeholder={onRest ? '—' : repsHint || '—'}
+                placeholderTextColor={muted}
+                onChangeText={(reps) => edit(i, { reps, kg: kgValue, checked: undefined })}
+                style={[s.input, setStyles.cell, suggested && { opacity: 0.72 }]}
+              />
+              <Pressable
+                style={setStyles.action}
+                accessibilityRole="button"
+                accessibilityLabel={`Delete ${name} set ${i + 1}`}
+                onPress={() => setSets(sets.filter((_, index) => index !== i))}
+              >
+                <Feather name="trash-2" color={danger} size={18} />
+              </Pressable>
+              {onRest && (
+                <Pressable
+                  accessibilityRole="checkbox"
+                  aria-checked={!!set.checked}
+                  accessibilityLabel={`Complete ${name} set ${i + 1}`}
+                  style={setStyles.action}
+                  onPress={() => {
+                    if (set.checked) {
+                      edit(i, { checked: false });
+                      onRest(0);
+                      return;
+                    }
+                    const values = { kg: kgValue, reps: repsValue };
+                    if (!validSet(values) || (token && !values.reps)) {
+                      setInvalid(`Check the values for set ${i + 1}.`);
+                      return;
+                    }
+                    edit(i, { ...values, checked: true });
+                    onRest(Date.now() + 60000);
+                  }}
+                >
+                  <Feather
+                    name={set.checked ? 'check-square' : 'square'}
+                    color={set.checked ? mint : muted}
+                    size={22}
+                  />
+                </Pressable>
+              )}
+            </View>
           </View>
-          {set.note !== undefined && (
-            <TextInput
-              accessibilityLabel={`${name} set ${i + 1} comment`}
-              value={set.note}
-              onChangeText={(note) => edit(i, { note })}
-              multiline
-              placeholder="How did this set feel? e.g. Rep 8 was slow"
-              placeholderTextColor={muted}
-              style={s.input}
-            />
-          )}
-        </View>
-      ))}
+        );
+      })}
+      {!!invalid && (
+        <Text accessibilityRole="alert" style={s.error}>
+          {invalid}
+        </Text>
+      )}
       <Button
         title="+ Add set"
         onPress={() =>
-          setSets([...sets, { kg: sets.at(-1)?.kg ?? '', reps: sets.at(-1)?.reps ?? '' }])
+          setSets([
+            ...sets,
+            onRest ? emptySet : { kg: sets.at(-1)?.kg ?? '', reps: sets.at(-1)?.reps ?? '' },
+          ])
         }
       />
     </View>
@@ -150,75 +215,311 @@ type EditorProps = {
   title: Panel;
   routine: number;
   close: () => void;
+  cancel: () => void;
+  end?: number;
+  setEnd: (time?: number) => void;
   help: string;
   setHelp: (value: string) => void;
   onDraftChange: (dirty: boolean) => void;
+  renderBody: (content: ReactNode) => ReactNode;
 };
 
-function parseTranscript(text: string) {
-  const named = text ? parseWorkout(text, exercises) : undefined;
-  return { named, unnamed: text && !named ? parseSets(text) : undefined };
+function VoiceDock({ onText, close }: { onText: (text: string) => void; close: () => void }) {
+  const { s, ink, line, surface } = useTheme();
+  const [offset] = useState(() => new Animated.Value(0));
+  const closeControl = useRef<ComponentRef<typeof Pressable>>(null);
+  useEffect(() => {
+    if (Platform.OS === 'web') closeControl.current?.focus();
+    let mounted = true;
+    const slide = Animated.timing(offset, {
+      toValue: 0,
+      duration: 180,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: Platform.OS !== 'web',
+    });
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
+      if (reduced || !mounted) return;
+      offset.setValue(12);
+      slide.start();
+    });
+    const preference = AccessibilityInfo.addEventListener('reduceMotionChanged', (reduced) => {
+      if (!reduced) return;
+      slide.stop();
+      offset.setValue(0);
+    });
+    return () => {
+      mounted = false;
+      preference.remove();
+      slide.stop();
+    };
+  }, [offset]);
+  return (
+    <View style={{ overflow: 'hidden' }}>
+      <Animated.View
+        style={{
+          backgroundColor: surface,
+          borderColor: line,
+          borderTopWidth: 1,
+          paddingHorizontal: 16,
+          paddingBottom: 12,
+          transform: [{ translateY: offset }],
+        }}
+      >
+        <View style={s.row}>
+          <Text style={[s.name, s.fill]}>Voice input</Text>
+          <Pressable
+            ref={closeControl}
+            accessibilityRole="button"
+            accessibilityLabel="Close dictation"
+            onPress={close}
+            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Feather name="x" size={20} color={ink} />
+          </Pressable>
+        </View>
+        <Microphone label="Record again" onText={onText} startOnOpen />
+      </Animated.View>
+    </View>
+  );
 }
 
-function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorProps) {
+function parseTranscript(value: string, allowRoutine: boolean) {
+  const { name, body: text } = allowRoutine ? routineTranscript(value) : { name: undefined, body: value };
+  const named = text ? parseWorkout(text, exercises) : undefined;
+  return { name, named, unnamed: text && !named ? parseSets(text) : undefined };
+}
+
+function WorkoutClock({ start, end, rest }: { start: number; end?: number; rest: number }) {
   const { s, mint } = useTheme();
-  const { p, update, token } = usePreview();
-  const initial = title === 'Edit routine' || title === 'Workout' ? routines[routine] : undefined;
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (end) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [end]);
+  const remaining = Math.min(60, Math.ceil((rest - now) / 1000));
+  return (
+    <View style={s.row}>
+      <Text style={[s.copy, { fontVariant: ['tabular-nums'] }]}>
+        Workout · {clock(Math.max(0, Math.floor(((end ?? now) - start) / 1000)))}
+      </Text>
+      {!end && remaining > 0 && (
+        <Text style={[s.buttonText, { color: mint }]}>Rest · {remaining}s</Text>
+      )}
+    </View>
+  );
+}
+
+function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onDraftChange, renderBody }: EditorProps) {
+  const { s, mint, muted, ink, inset } = useTheme();
+  const workout = title === 'Workout';
+  const [start] = useState(Date.now);
+  const [rest, setRest] = useState(0);
+  const [renaming, setRenaming] = useState(false);
+  const [notes, setNotes] = useState<Record<string, string | undefined>>({});
+  const { p, update, token, finishWorkout, saveRoutine, saving, saveError } = usePreview();
+  const creating = title === 'Create routine';
+  const allowRoutine = creating || title === 'Log session';
+  const initial = title === 'Edit routine' || workout ? routinesFor(p)[routine] : undefined;
   const template = initial && routinePlan(p, initial);
   const [moves, setMoves] = useState(template?.moves ?? []);
   function setRowsFor(move: string) {
-    return rows[move] ?? template?.plan?.[move]?.map(() => emptySet) ?? defaults;
+    return rows[move] ?? template?.plan?.[move]?.map(() => emptySet) ??
+      (template?.moves.includes(move) ? defaults : [emptySet]);
   }
-  const [picking, setPicking] = useState(!initial);
+  const [selection, setSelection] = useState<string[]>();
+  function finishPicking() {
+    if (selection && selection !== moves) {
+      invalidateReview();
+      setActiveMove(undefined);
+      setPrompt('');
+      setPrevious(undefined);
+      setFilled('');
+      setMoves(selection);
+    }
+    setSelection(undefined);
+  }
   const [rows, setRows] = useState<Record<string, SetRow[]>>({});
   const [text, setText] = useState('');
-  const [previous, setPrevious] = useState<{ moves: string[]; rows: Record<string, SetRow[]> }>();
+  const [activeMove, setActiveMove] = useState<string>();
+  const [previous, setPrevious] = useState<{
+    name: string;
+    notes: typeof notes;
+    moves: string[];
+    rows: Record<string, SetRow[]>;
+    activeMove?: string;
+  }>();
+  const destination = moves.length === 1 ? moves[0] : activeMove;
+  const [prompt, setPrompt] = useState('');
   const [filled, setFilled] = useState('');
-  const transcript = parseTranscript(text);
+  const [proposal, setProposal] = useState<ReturnType<typeof planEdits>>();
+  const request = useRef<AbortController | null>(null);
+  const [interpreting, setInterpreting] = useState(false);
+  useLayoutEffect(() => () => request.current?.abort(), []);
+  function invalidateReview() {
+    request.current?.abort();
+    request.current = null;
+    setProposal(undefined);
+    setInterpreting(false);
+  }
+
+  async function interpret() {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setInterpreting(true);
+    setPrompt('');
+    setProposal(undefined);
+    const current = Object.fromEntries(moves.map(move => [move, setRowsFor(move)]));
+    try {
+      const result: unknown = await tonicRequest(
+        'workout-edits',
+        JSON.stringify(editContext(text, current, destination)),
+        'application/json',
+        controller.signal,
+      );
+      if (!controller.signal.aborted) setProposal(planEdits(current, result, text));
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setPrompt(error instanceof Error ? error.message : 'Could not interpret this workout.');
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setInterpreting(false);
+      }
+    }
+  }
+  const transcript = parseTranscript(text, allowRoutine);
   const { named, unnamed } = transcript;
-  function dictate(value: string, target?: string) {
+  function dictate(value: string, target?: string, confirmed = false) {
+    invalidateReview();
     setText(value);
     setFilled('');
-    const parsed = value === text ? transcript : parseTranscript(value);
-    const name = target ?? (moves.length === 1 ? moves[0] : undefined);
+    setPrompt('');
+    const parsed = value === text ? transcript : parseTranscript(value, allowRoutine);
+    const lift = target ?? destination;
     const result =
-      parsed.named ?? (parsed.unnamed && name ? { [name]: parsed.unnamed } : undefined);
+      parsed.named ?? (parsed.unnamed && lift ? { [lift]: parsed.unnamed } : undefined);
     if (!result) return;
-    setPrevious({ moves, rows });
-    setMoves([...new Set([...moves, ...Object.keys(result)])]);
-    const next = { ...rows };
+    const next: Record<string, SetRow[]> = {};
     for (const [move, sets] of Object.entries(result)) {
-      next[move] = mergeSets(moves.includes(move) ? setRowsFor(move) : [], sets);
+      const current = setRowsFor(move);
+      const merged = mergeSets(current, sets);
+      if (!merged) {
+        setPrompt(`Log the ${move} set before adding a comment. Nothing changed.`);
+        return;
+      }
+      const overwrite = sets.some(({ position, kg, reps }) => {
+        if (!position) return false;
+        const row = current[position - 1];
+        return row && ((kg && row.kg && kg !== row.kg) || (reps && row.reps && reps !== row.reps));
+      });
+      if (!confirmed && overwrite) {
+        setPrompt(
+          `This changes logged ${move} values. Check the transcript and tap Fill sets to apply.`,
+        );
+        return;
+      }
+      next[move] = merged;
     }
-    setRows(next);
-    setPicking(false);
-    setError('');
-    setFilled(
+    if (parsed.name && !name.trim()) setName(parsed.name);
+    const names = Object.keys(result);
+    applyFill(next, names.length === 1 ? names[0] : undefined,
       Object.entries(result)
-        .map(([move, sets]) => `${move} · ${sets.length} sets`)
+        .map(([move, sets]) => {
+          if (!sets.length) return `${move} selected`;
+          if (sets.length > 1) return `${move} · ${sets.length} sets`;
+          return `${move} · ${sets[0].position ? `set ${sets[0].position}` : '1 set'} updated`;
+        })
         .join(' / '),
     );
+  }
+  function applyFill(next: Record<string, SetRow[]>, active: string | undefined, message: string) {
+    invalidateReview();
+    setPrevious({ moves, rows, activeMove, notes, name });
+    const updatedNotes = { ...notes };
+    const filledRows = { ...rows };
+    for (const [move, sets] of Object.entries(next)) {
+      filledRows[move] = sets.map((set, i) => {
+        if (!set.note) return set;
+        updatedNotes[move] = [updatedNotes[move], `Set ${i + 1}: ${set.note}`].filter(Boolean).join('\n');
+        return { ...set, note: undefined };
+      });
+    }
+    setNotes(updatedNotes);
+    setActiveMove(active);
+    setMoves([...new Set([...moves, ...Object.keys(next)])]);
+    setRows(filledRows);
+    setSelection(undefined);
+    setPrompt('');
+    setError('');
+    setFilled(message);
   }
   const [date, setDate] = useState('');
   const running = help === 'run';
   const [km, setKm] = useState('');
   const [minutes, setMinutes] = useState('');
-  const [effort, setEffort] = useState('');
   const [error, setError] = useState('');
   const [name, setName] = useState(initial?.name ?? '');
-  const [place, setPlace] = useState('');
-  const [comment, setComment] = useState('');
-  const [summarize, setSummarize] = useState(false);
+  const [place, setPlace] = useState<string | null>();
+  const locate = Platform.OS !== 'web' && (title === 'Workout' || title === 'Log session');
+  useEffect(() => {
+    if (!locate) return;
+    let cancelled = false;
+    async function detectPlace() {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (!permission.granted || cancelled || AppState.currentState !== 'active') return null;
+      const { coords } = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+        mayShowUserSettingsDialog: false,
+      });
+      if (cancelled || AppState.currentState !== 'active') return null;
+      const [address] = await Location.reverseGeocodeAsync(coords);
+      return address?.district || address?.city || address?.subregion || null;
+    }
+    detectPlace().then(
+      (result) => { if (!cancelled) setPlace(result); },
+      () => { if (!cancelled) setPlace(null); },
+    );
+    return () => { cancelled = true; };
+  }, [locate]);
+  const [summarize, setSummarize] = useState(true);
+  const [runRecap, setRunRecap] = useState(false);
+  const finishing = useRef(false);
   const dirty =
     name !== (initial?.name ?? '') ||
-    !!place ||
-    !!comment ||
     moves.length !== (template?.moves.length ?? 0) ||
     moves.some((move, index) => move !== template?.moves[index]) ||
-    Boolean(text || date || km || minutes || effort || Object.keys(rows).length);
+    Boolean(text || date || km || minutes || Object.keys(rows).length || Object.values(notes).some(Boolean));
   useEffect(() => onDraftChange(dirty), [dirty, onDraftChange]);
-  function log() {
-    const when = date.trim() ? new Date(`${date}T12:00:00`) : new Date();
+  function enteredSets() {
+    return moves.flatMap((lift) =>
+      (rows[lift] ?? [])
+        .map((set, i) => ({ lift, set, setNumber: i + 1 }))
+        .filter(({ set }) => set.checked !== false && (set.kg.trim() || set.reps.trim())),
+    );
+  }
+  async function createRoutine() {
+    if (finishing.current || saving) return;
+    const entries = enteredSets();
+    if (!moves.length || moves.some((lift) => !entries.some((entry) => entry.lift === lift)) ||
+        entries.some(({ set }) => !validSet(set))) {
+      setError('Enter valid reps or weight for at least one set per exercise.');
+      return;
+    }
+    const plan = workoutTemplate(entries.map(({ lift, set }) => ({
+      lift, kg: set.kg ? Number(set.kg) : null, reps: set.reps ? Number(set.reps) : null,
+    })));
+    setError('');
+    finishing.current = true;
+    if (await saveRoutine(name.trim() || moves.join(' + '), plan)) {
+      close();
+      router.navigate('/routines');
+    } else finishing.current = false;
+  }
+  async function log(updateTemplate?: boolean) {
+    if (finishing.current || saving) return;
+    const when = date.trim() ? new Date(`${date}T12:00:00`) : new Date(end ?? Date.now());
     if (
       !Number.isFinite(when.getTime()) ||
       (date &&
@@ -231,15 +532,10 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
     if (date === new Date().toLocaleDateString('sv-SE')) when.setTime(Date.now());
     const sessionId = uuid.v4();
     const details = {
-      name: name.trim() || undefined,
-      place: place.trim() || undefined,
-      comment: comment.trim() || undefined,
+      name: name.trim() || initial?.name || undefined,
+      place: when.toDateString() === new Date().toDateString() && place ? place : undefined,
       dateOnly: !!date && when.toDateString() !== new Date().toDateString(),
     };
-    if ((running || effort) && !/^(?:[1-9]|10)$/.test(effort)) {
-      setError('Rate your session effort from 1 to 10.');
-      return;
-    }
     if (running) {
       if (
         ![km, minutes].every((v) => /^\d+(\.\d+)?$/.test(v) && Number(v) > 0) ||
@@ -259,21 +555,16 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
               date: when.toISOString(),
               minutes: Number(minutes),
               km: Number(km),
-              effort: Number(effort),
             },
           ],
         },
-        { kind: 'run', id: sessionId, summarize },
+        { kind: 'run', id: sessionId, summarize: runRecap },
       );
       close();
       router.navigate('/');
       return;
     }
-    const entries = moves.flatMap((lift) =>
-      (rows[lift] ?? [])
-        .map((set, i) => ({ lift, set, setNumber: i + 1 }))
-        .filter(({ set }) => set.kg.trim() || set.reps.trim() || set.note?.trim()),
-    );
+    const entries = enteredSets();
     if (token && entries.some(({ set }) => !set.reps)) {
       setError('Enter reps for each set to sync your workout.');
       return;
@@ -284,29 +575,37 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
       );
       return;
     }
-    update(
-      {
-        history: [
-          ...p.history,
-          ...entries.map(({ lift, set, setNumber }, index) => ({
-            sessionId,
-            details: index === 0 ? details : undefined,
-            lift,
-            setNumber,
-            effort: effort ? Number(effort) : undefined,
-            note: set.note?.trim() || undefined,
-            kg: set.kg ? Number(set.kg) : null,
-            reps: set.reps ? Number(set.reps) : null,
-            date: when.toISOString(),
-          })),
-        ],
-      },
-      { kind: 'workout', sets: entries.length, id: sessionId, summarize, routine: initial?.name },
+    setError('');
+    if (workout && template && updateTemplate === undefined && changedRoutine(template, entries)) {
+      setEnd(when.getTime());
+      return;
+    }
+    const exerciseNotes = moves.flatMap((lift) => {
+      const note = notes[lift]?.trim();
+      return note && entries.some((entry) => entry.lift === lift) ? [{ lift, note }] : [];
+    });
+    finishing.current = true;
+    const saved = await finishWorkout(
+      entries.map(({ lift, set, setNumber }, index) => ({
+        sessionId,
+        details: index === 0 ? {
+          ...details,
+          durationSeconds: workout ? Math.max(1, Math.floor((when.getTime() - start) / 1000)) : undefined,
+          exerciseNotes: exerciseNotes.length ? exerciseNotes : undefined,
+        } : undefined,
+        lift,
+        setNumber,
+        kg: set.kg ? Number(set.kg) : null,
+        reps: set.reps ? Number(set.reps) : null,
+        date: when.toISOString(),
+      })),
+      sessionId,
+      summarize,
+      updateTemplate ? initial?.name : undefined,
     );
-    close();
-    router.navigate('/progress');
+    if (!saved) finishing.current = false;
   }
-  return (
+  const content = (
     <>
       {title === 'Log session' && (
         <View style={s.row}>
@@ -330,39 +629,70 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
       )}
       {help === 'dictate' && (
         <>
-          <Microphone label="Record workout" onText={dictate} />
           <Field
             label="Workout transcript"
             value={text}
             onChangeText={(value) => {
+              invalidateReview();
               setText(value);
               setFilled('');
+              setPrompt('');
             }}
             multiline
             placeholder="Bench, first set, 10 reps, note: felt good"
           />
-          <View style={s.wrap}>
+          {!proposal?.rows && !interpreting && <View style={s.wrap}>
             <Button title="Try example" onPress={() => dictate(example)} />
             <Button
               title="Fill sets"
-              disabled={!!filled || (!named && !(unnamed && moves.length === 1))}
-              onPress={() => dictate(text)}
+              disabled={!!filled || (!named && !(unnamed && destination))}
+              onPress={() => dictate(text, undefined, true)}
             />
             {previous && (
               <Button
                 title="Undo fill"
                 onPress={() => {
+                  invalidateReview();
                   setMoves(previous.moves);
+                  setName(previous.name);
                   setRows(previous.rows);
+                  setNotes(previous.notes);
+                  setActiveMove(previous.activeMove);
+                  setPrompt('');
                   setPrevious(undefined);
                   setFilled('');
                 }}
               />
             )}
-          </View>
-          {!!filled ? (
+          </View>}
+          {title === 'Workout' && !!text.trim() && !filled && moves.length > 0 && (
+            <>
+              <Text style={s.copy}>AI review sends this transcript and logged set values to Sarvam.</Text>
+              {proposal?.rows ? (
+                <>
+                  <Text style={s.label}>AI PREVIEW · NOT APPLIED</Text>
+                  {proposal.changes.map((change, i) => <Text key={i} style={s.copy}>{change}</Text>)}
+                  <View style={s.wrap}>
+                    <Button title="Apply edits" active onPress={() => {
+                      if (proposal.rows) applyFill(proposal.rows, proposal.active, 'AI edits applied to draft');
+                    }} />
+                    <Button title="Dismiss" onPress={() => setProposal(undefined)} />
+                  </View>
+                </>
+              ) : interpreting ? (
+                <Button title="Cancel AI review" onPress={() => request.current?.abort()} />
+              ) : (
+                <Button title="Review with AI" onPress={interpret} />
+              )}
+            </>
+          )}
+          {proposal?.question ? (
+            <Text accessibilityLiveRegion="polite" style={s.copy}>{proposal.question}</Text>
+          ) : proposal || interpreting ? null : !!prompt ? (
+            <Text accessibilityRole="alert" style={s.error}>{prompt}</Text>
+          ) : !!filled ? (
             <Text style={[s.copy, { color: mint }]}>{filled}</Text>
-          ) : unnamed && moves.length !== 1 ? (
+          ) : unnamed && !destination ? (
             <>
               <Text style={s.copy}>Which exercise are these sets for?</Text>
               <View style={s.wrap}>
@@ -381,16 +711,28 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
               </Text>
             )
           )}
+          {destination && moves.length > 1 && (
+            <Text style={s.copy}>Without an exercise name, sets go to {destination}.</Text>
+          )}
         </>
       )}
-      <Field
-        label={title === 'Log session' ? 'Session name' : 'Workout name'}
+      {!workout && <Field
+        label={title === 'Log session' ? 'Session name' : creating ? 'Routine name' : 'Workout name'}
         value={name}
         placeholder={running ? 'Morning run' : 'e.g. Friday full body'}
-        onChangeText={setName}
-      />
-      {(title === 'Log session' || title === 'Workout') && (
-        <Field label="Place" placeholder="Gym or park" value={place} onChangeText={setPlace} />
+        onChangeText={(value) => {
+          setName(value);
+          setPrevious(undefined);
+        }}
+      />}
+      {locate && (!date || date === new Date().toLocaleDateString('sv-SE')) && (
+        <View style={s.row}>
+          <Feather name="map-pin" size={16} color={muted} />
+          <Text style={[s.copy, s.fill]}>
+            {place === undefined ? 'Finding area…' : place === null ? 'Location unavailable' : place || 'Location omitted'}
+          </Text>
+          {!!place && <Button title="Remove" onPress={() => setPlace('')} />}
+        </View>
       )}
       {title === 'Log session' && (
         <>
@@ -430,62 +772,171 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
           )}
           {help === 'coach' && <Chat coach moves={moves} />}
           {help === 'machine' && <Equipment />}
-          <Button
-            title={picking ? `Done · ${moves.length} selected` : '+ Add exercises'}
-            onPress={() => setPicking(!picking)}
-          />
-          {picking && (
-            <Choices
-              items={exercises}
-              selected={moves}
-              pick={(move) => {
-                setPrevious(undefined);
-                setFilled('');
-                setMoves(toggle(moves, move));
-              }}
-            />
-          )}
           {moves.map((move) => (
             <Exercise
               name={move}
               key={move}
               sets={setRowsFor(move)}
               plan={template?.plan?.[move]}
+              onRest={workout ? setRest : undefined}
+              note={notes[move]}
+              onNote={creating ? undefined : (note) => {
+                setPrevious(undefined);
+                setNotes((current) => ({ ...current, [move]: note }));
+              }}
               setSets={(next) => {
+                invalidateReview();
+                setActiveMove(move);
+                setPrompt('');
                 setPrevious(undefined);
                 setFilled('');
                 setRows((current) => ({ ...current, [move]: next }));
               }}
             />
           ))}
+          <View style={{ gap: 4 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add exercises"
+              aria-expanded={!!selection}
+              onPress={() => selection ? finishPicking() : setSelection(moves)}
+              style={[s.button, s.row]}
+            >
+              <Feather name="plus" size={18} color={mint} />
+              <Text style={[s.buttonText, s.fill]}>Add exercises</Text>
+              {selection && <Text style={s.copy}>{selection.length} selected</Text>}
+              <Feather name={selection ? 'chevron-up' : 'chevron-down'} size={18} color={ink} />
+            </Pressable>
+            {selection && (
+              <View style={{ backgroundColor: inset, padding: 10, borderRadius: 12 }}>
+                <ScrollView
+                  nestedScrollEnabled
+                  keyboardShouldPersistTaps="handled"
+                  style={{ maxHeight: 240 }}
+                >
+                  {exercises.map((move) => {
+                    const checked = selection.includes(move);
+                    return (
+                      <Pressable
+                        key={move}
+                        accessibilityRole="checkbox"
+                        accessibilityLabel={move}
+                        aria-checked={checked}
+                        style={[s.row, { minHeight: 56 }]}
+                        onPress={() => setSelection(toggle(selection, move))}
+                      >
+                        <ExerciseThumbnail name={move} />
+                        <Text style={[s.copy, s.fill]}>{move}</Text>
+                        <Feather
+                          name={checked ? 'check-square' : 'square'}
+                          color={checked ? mint : muted}
+                          size={19}
+                        />
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+                <Button title="Done selecting" active onPress={finishPicking} />
+              </View>
+            )}
+          </View>
+        </>
+      )}
+      {allowRoutine && !running && (
+        <>
+          <Text style={s.copy}>Save exercises and sets as a reusable plan without logging a workout.</Text>
+          {creating && !!(error || saveError) && (
+            <Text accessibilityRole="alert" style={s.error}>{error || saveError}</Text>
+          )}
+          <Button
+            title={creating ? 'Save routine' : 'Save as routine'}
+            active={creating}
+            disabled={saving || !!selection || help === 'dictate'}
+            onPress={createRoutine}
+          />
         </>
       )}
       {(title === 'Workout' || title === 'Log session') && (
         <>
-          <Field
-            label="Session effort · 1 easy to 10 maximal"
-            keyboardType="number-pad"
-            value={effort}
-            onChangeText={setEffort}
-            placeholder={running ? 'Required' : 'Optional · defaults to 6'}
-          />
-          <Field
-            label="Session comment"
-            multiline
-            value={comment}
-            onChangeText={setComment}
-            placeholder="How did it feel?"
-          />
           <View style={s.row}>
             <Text style={[s.copy, s.fill]}>
-              AI recap · Send metrics and comments to Sarvam after saving
+              AI recap · Send metrics and exercise notes to Sarvam after saving
             </Text>
-            <Switch accessibilityLabel="AI recap" value={summarize} onValueChange={setSummarize} />
+            <Switch
+              accessibilityLabel="AI recap"
+              value={running ? runRecap : summarize}
+              onValueChange={running ? setRunRecap : setSummarize}
+            />
           </View>
-          {!!error && <Text style={s.error}>{error}</Text>}
-          <Button title={running ? 'Review on Home' : 'Review in Progress'} active onPress={log} />
+          {workout ? <Button title="Cancel workout" onPress={cancel} /> : <>
+          {!!(error || saveError) && <Text accessibilityRole="alert" style={s.error}>{error || saveError}</Text>}
+          <Button
+            title={running ? 'Review on Home' : saving ? 'Saving…' : 'Finish workout'}
+            disabled={saving || (!running && !!selection)}
+            active
+            onPress={() => log()}
+          />
+          </>}
         </>
       )}
+    </>
+  );
+  return (
+    <>
+      {workout && (
+        <View style={{ paddingHorizontal: 16, paddingVertical: 12, gap: 4 }}>
+          <View style={s.row}>
+            {renaming ? (
+              <TextInput
+                autoFocus
+                accessibilityLabel="Workout name"
+                value={name}
+                onChangeText={setName}
+                onBlur={() => {
+                  setName(name.trim() || initial?.name || 'Workout');
+                  setRenaming(false);
+                }}
+                style={[s.input, s.fill]}
+              />
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Rename workout: ${name}`}
+                disabled={!!end}
+                onPress={() => setRenaming(true)}
+                style={[s.row, s.fill, { minHeight: 44 }]}
+              >
+                <Text accessibilityRole="header" numberOfLines={1} style={[s.title, { flexShrink: 1 }]}>
+                  {name}
+                </Text>
+                {!end && <Feather name="edit-2" size={16} color={muted} />}
+              </Pressable>
+            )}
+            {!end && <Button
+              title={saving ? 'Saving…' : 'Finish'}
+              accessibilityLabel="Finish workout"
+              active
+              disabled={saving || !!selection || interpreting || !!proposal || help === 'dictate'}
+              onPress={() => log()}
+            />}
+          </View>
+          <WorkoutClock start={start} end={end} rest={rest} />
+          {!!(error || saveError) && <Text accessibilityRole="alert" style={s.error}>{error || saveError}</Text>}
+        </View>
+      )}
+      {end ? (
+        <View style={{ padding: 16, gap: 12 }}>
+          <Text style={s.name}>Update {initial?.name}?</Text>
+          <Text style={s.copy}>Your exercises or set counts changed. Updating replaces the routine with just the sets you logged.</Text>
+          <Button title="Save values only" active disabled={saving} onPress={() => log(false)} />
+          <Button title="Update template" disabled={saving} onPress={() => log(true)} />
+          <Button title="Keep editing" disabled={saving} onPress={() => setEnd(undefined)} />
+        </View>
+      ) : renderBody(content)}
+      {help === 'dictate' && <VoiceDock onText={dictate} close={() => {
+        invalidateReview();
+        setHelp('');
+      }} />}
     </>
   );
 }
@@ -671,15 +1122,31 @@ export function Sheet({
   close: () => void;
 }) {
   const { s, mint, ink, surface, onMint } = useTheme();
-  const { open } = usePreview();
+  const { open, saving, p } = usePreview();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const closeControl = useRef<ComponentRef<typeof Pressable>>(null);
+  const micControl = useRef<ComponentRef<typeof Pressable>>(null);
+  const wasExpanded = useRef(false);
   const [help, setHelp] = useState('');
   const [draft, setDraft] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  const discardDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const popup = discardDialog.current;
+    if (!popup || !confirmClose) return;
+    popup.showModal();
+    return () => popup.close();
+  }, [confirmClose]);
+  const [end, setEnd] = useState<number>();
+  const workout = title === 'Workout';
   const editor = ['Workout', 'Log session', 'Create routine', 'Edit routine'].includes(title);
+  const canDictate = editor && (Platform.OS !== 'android' || title !== 'Edit routine');
   const expanded = help === 'dictate';
+  useEffect(() => {
+    if (Platform.OS === 'web' && !expanded && wasExpanded.current) micControl.current?.focus();
+    wasExpanded.current = expanded;
+  }, [expanded]);
   useEffect(() => {
     const element = dialog.current;
     if (!element) return;
@@ -692,12 +1159,46 @@ export function Sheet({
     close();
   }
   function requestClose() {
-    if (draft) setConfirmClose(true);
+    if (saving) return;
+    if (workout && confirmClose) return setConfirmClose(false);
+    if (end) return setEnd(undefined);
+    if (workout || draft) setConfirmClose(true);
     else closeSheet();
   }
+  function renderBody(content: ReactNode) {
+    return (
+      <ScrollView
+        ref={scroll}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[
+          s.body,
+          canDictate && !expanded && { paddingBottom: 90 },
+        ]}
+      >
+        {['Inbox', 'Edit routine', 'Edit records'].includes(title) && (
+          <Text style={s.label}>PREVIEW · NOT SAVED</Text>
+        )}
+        {content}
+        {['Edit routine', 'Edit records'].includes(title) && (
+          <Button title="Done" active onPress={closeSheet} />
+        )}
+      </ScrollView>
+    );
+  }
+  const confirmation = workout && confirmClose && (
+    <View style={{ backgroundColor: surface, borderRadius: 16, padding: 20, gap: 16, width: '100%', maxWidth: 340 }}>
+      <Text accessibilityRole="alert" style={s.name}>Discard workout?</Text>
+      <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'flex-end' }]}>
+        <Button title="Go back" active onPress={() => setConfirmClose(false)} />
+        <Button title="Discard" onPress={closeSheet} />
+      </View>
+    </View>
+  );
   const sheet = (
     <View
       style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', backgroundColor: '#000a' }]}
+      pointerEvents={saving ? 'none' : 'auto'}
       accessibilityViewIsModal
     >
       <Pressable
@@ -710,12 +1211,13 @@ export function Sheet({
       <View
         style={{
           backgroundColor: surface,
-          maxHeight: '92%',
-          borderTopLeftRadius: 24,
-          borderTopRightRadius: 24,
+          height: workout ? '100%' : undefined,
+          maxHeight: workout ? '100%' : '92%',
+          borderTopLeftRadius: workout ? 0 : 24,
+          borderTopRightRadius: workout ? 0 : 24,
         }}
       >
-        <View style={[s.row, { paddingHorizontal: 18, paddingTop: 14 }]}>
+        {!workout && <View style={[s.row, { paddingHorizontal: 18, paddingTop: 14 }]}>
           <Text accessibilityRole="header" style={[s.title, s.fill]}>
             {title}
           </Text>
@@ -728,8 +1230,8 @@ export function Sheet({
           >
             <Feather name="x" size={24} color={ink} />
           </Pressable>
-        </View>
-        {confirmClose && (
+        </View>}
+        {!workout && confirmClose && (
           <View style={{ padding: 16, gap: 8 }}>
             <Text accessibilityRole="alert" style={s.copy}>
               Close and discard what you entered?
@@ -740,19 +1242,21 @@ export function Sheet({
             </View>
           </View>
         )}
-        <ScrollView
-          ref={scroll}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[
-            s.body,
-            editor && Platform.OS !== 'android' && { paddingBottom: 90 },
-          ]}
-        >
-          {['Inbox', 'Create routine', 'Edit routine', 'Edit records'].includes(title) && (
-            <Text style={s.label}>PREVIEW · NOT SAVED</Text>
-          )}
-          {session ? (
+        {editor ? (
+          <Editor
+            title={title}
+            routine={routine}
+            close={closeSheet}
+            cancel={requestClose}
+            end={end}
+            setEnd={setEnd}
+            help={help}
+            setHelp={setHelp}
+            onDraftChange={setDraft}
+            renderBody={renderBody}
+          />
+        ) : renderBody(
+          session ? (
             <SessionDetails session={session} />
           ) : title === 'Inbox' || title === 'Ask coach' ? (
             <Chat coach={title === 'Ask coach'} />
@@ -760,35 +1264,21 @@ export function Sheet({
             <RecordEditor />
           ) : title === 'Start workout' ? (
             <>
-              {routines.map((r, i) => (
+              {routinesFor(p).map((r, i) => (
                 <Button key={r.name} title={r.name} onPress={() => open('Workout', i)} />
               ))}
               <Button active title="+ Create routine" onPress={() => open('Create routine')} />
             </>
-          ) : title === 'Equipment' ? (
-            <Equipment />
-          ) : (
-            <Editor
-              title={title}
-              routine={routine}
-              close={closeSheet}
-              help={help}
-              setHelp={setHelp}
-              onDraftChange={setDraft}
-            />
-          )}
-          {['Create routine', 'Edit routine', 'Edit records'].includes(title) && (
-            <Button title="Done" active onPress={closeSheet} />
-          )}
-        </ScrollView>
-        {Platform.OS !== 'android' && editor && help !== 'run' && (
+          ) : title === 'Equipment' ? <Equipment /> : null,
+        )}
+        {canDictate && !expanded && !end && help !== 'run' && (
           <Pressable
+            ref={micControl}
             accessibilityRole="button"
-            accessibilityLabel={expanded ? 'Close dictation' : 'Dictate workout'}
-            accessibilityState={{ expanded }}
+            accessibilityLabel="Record workout"
             onPress={() => {
-              setHelp(expanded ? '' : 'dictate');
-              if (!expanded) scroll.current?.scrollTo({ y: 0, animated: true });
+              setHelp('dictate');
+              scroll.current?.scrollTo({ y: 0, animated: false });
             }}
             style={({ pressed }) => ({
               position: 'absolute',
@@ -804,13 +1294,24 @@ export function Sheet({
               boxShadow: '0 4px 14px #0006',
             })}
           >
-            <Feather name={expanded ? 'x' : 'mic'} size={25} color={onMint} />
+            <Feather name="mic" size={25} color={onMint} />
           </Pressable>
         )}
       </View>
     </View>
   );
-  if (Platform.OS !== 'web') return sheet;
+  if (Platform.OS !== 'web') return (
+    <>
+      {sheet}
+      {confirmation && (
+        <Modal transparent onRequestClose={() => setConfirmClose(false)}>
+          <View style={{ flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+            {confirmation}
+          </View>
+        </Modal>
+      )}
+    </>
+  );
   return (
     <dialog
       ref={dialog}
@@ -826,18 +1327,27 @@ export function Sheet({
         requestClose();
       }}
       style={{
-        width: 'min(100%, 412px)',
-        height: 'min(100%, 875px)',
+        width: workout ? '100%' : 'min(100%, 412px)',
+        height: workout ? '100%' : 'min(100%, 875px)',
         maxWidth: 'none',
         maxHeight: 'none',
         margin: 'auto',
         padding: 0,
         border: 0,
-        borderRadius: 24,
+        borderRadius: workout ? 0 : 24,
         background: 'transparent',
       }}
     >
       {sheet}
+      {confirmation && (
+        <dialog
+          ref={discardDialog}
+          aria-label="Discard workout?"
+          style={{ width: 'min(340px, 90%)', padding: 0, border: 0, borderRadius: 16 }}
+        >
+          {confirmation}
+        </dialog>
+      )}
     </dialog>
   );
 }

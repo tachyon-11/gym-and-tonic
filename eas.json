@@ -1,5 +1,9 @@
 {
   "build": {
+    "firebase-test": {
+      "extends": "preview",
+      "environment": "development"
+    },
     "preview": {
       "distribution": "internal",
       "android": {

@@ -25,7 +25,7 @@ function makeTheme(dark: boolean) {
     frame: {
       flex: 1,
       width: '100%',
-      maxWidth: 412,
+      maxWidth: 600,
       backgroundColor: dark ? '#0d1318' : '#f1f5f7',
       overflow: 'hidden',
     },

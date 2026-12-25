@@ -1,4 +1,7 @@
 import { Feather } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import QRCode from 'react-native-qrcode-svg';
+import { usePreview } from './preview';
 import { useState, type ReactNode } from 'react';
 import {
   Image,
@@ -12,7 +15,7 @@ import {
   type ImageSourcePropType,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Member } from './LiveGymSession';
+import type { Member, Partner } from './LiveGymSession';
 import {
   demoPeople,
   examples,
@@ -33,7 +36,7 @@ const portraits: Record<string, ImageSourcePropType> = {
   tara: require('../assets/people/tara.jpg'),
 };
 
-function Portrait({ person, demo, large }: { person: Member; demo: boolean; large?: boolean }) {
+export function Portrait({ person, demo, large }: { person: Member; demo: boolean; large?: boolean }) {
   const { inset } = useTheme();
   return (
     <Image
@@ -118,11 +121,13 @@ function BottomSheet({ children, close }: { children: ReactNode; close: () => vo
 
 export function Roster({
   members,
+  partners,
   demo = false,
   onSelect,
   hidden = [],
 }: {
   members: Member[];
+  partners?: Partner[];
   demo?: boolean;
   onSelect: (member: Member) => void;
   hidden?: string[];
@@ -174,7 +179,9 @@ export function Roster({
         >
           <Portrait person={person} demo={demo} />
           <View style={[s.fill, { gap: 3 }]}>
-            <Text style={s.name}>{person.name}</Text>
+            <Text style={s.name}>
+              {person.name}{partners?.some((p) => p.id === person.id) ? ' · Training partner' : ''}
+            </Text>
             <Text style={[s.copy, { fontSize: 13 }]}>{status(person.modes)}</Text>
             <Text style={[s.copy, { color: ink }]}>
               {person.modes.includes('Solo')
@@ -289,8 +296,9 @@ function MemberSheet({
 
 export function Gym({ exit }: { exit: () => void }) {
   const { s, ink } = useTheme();
+  const { demoFriends, setDemoFriend } = usePreview();
+  const [pairing, setPairing] = useState<'choose' | 'scan' | 'show' | 'confirm'>();
   const [selected, select] = useState<Member>();
-  const [hidden, hide] = useState<string[]>([]);
   const [editing, edit] = useState(false);
   const [visible, show] = useState(false);
   const [modes, setModes] = useState(['Alternate']);
@@ -300,7 +308,9 @@ export function Gym({ exit }: { exit: () => void }) {
     <>
       <View>
         <View style={s.row}>
-          <Text style={[s.title, s.fill]}>Here now</Text>
+          <Text accessibilityRole="header" style={[s.title, s.fill]}>
+            Demo gym
+          </Text>
           <Pressable
             accessibilityRole="button"
             onPress={exit}
@@ -325,22 +335,54 @@ export function Gym({ exit }: { exit: () => void }) {
         {visible && !modes.includes('Solo') && !!next.trim() && (
           <Text style={s.copy}>Up next · {next.trim()}</Text>
         )}
-        <Roster demo members={demoPeople} hidden={hidden} onSelect={select} />
+        <Roster demo members={demoPeople} onSelect={select} />
       </View>
-      {selected && (
+      {selected && pairing ? (
+        <BottomSheet key={pairing} close={() => setPairing(undefined)}>
+          <View style={[s.row, { paddingRight: 40 }]}>
+            <Portrait person={selected} demo />
+            <View style={s.fill}>
+              <Text style={s.label}>DEMO · SIMULATED PAIRING</Text>
+              <Text style={s.name}>Add {selected.name} as a friend?</Text>
+            </View>
+          </View>
+          {pairing === 'choose' ? (
+            <>
+              <Button title="Scan QR" icon="camera" active onPress={() => setPairing('scan')} />
+              <Button title="Show QR" icon="grid" onPress={() => setPairing('show')} />
+            </>
+          ) : pairing === 'confirm' ? (
+            <Button title="Confirm" active onPress={() => {
+              setDemoFriend(selected.id, true);
+              setPairing(undefined);
+              select(undefined);
+              router.replace('/circle');
+            }} />
+          ) : (
+            <>
+              <Text style={s.copy}>
+                {pairing === 'scan' ? `Scan ${selected.name}’s code.` : `Show your code to ${selected.name}.`}
+              </Text>
+              <View style={{ alignItems: 'center' }}>
+                <QRCode value={`gym-tonic-demo:${pairing === 'scan' ? selected.id : 'me'}`} size={176} quietZone={16} />
+              </View>
+              <Button title="Simulate scan" active onPress={() => setPairing('confirm')} />
+            </>
+          )}
+          <Button title="Go back" onPress={() => setPairing(pairing === 'choose' ? undefined : 'choose')} />
+        </BottomSheet>
+      ) : selected && (
         <MemberSheet
           demo
           member={selected}
           comparison={examples[selected.id]}
           close={() => select(undefined)}
         >
-          <Button
-            title="Hide sample"
-            onPress={() => {
-              hide([...hidden, selected.id]);
-              select(undefined);
-            }}
-          />
+          {demoFriends.includes(selected.id) ? (
+            <Text style={s.copy}>Already in your Circle · Demo</Text>
+          ) : (
+            <Button title="Add friend" icon="user-plus" active onPress={() => setPairing('choose')} />
+          )}
         </MemberSheet>
       )}
       {editing && (

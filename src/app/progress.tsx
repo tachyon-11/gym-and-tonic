@@ -211,6 +211,7 @@ export default function ProgressScreen() {
   const [exercises, setExercises] = useState(['Bench']);
   const [expanded, setExpanded] = useState(false);
   const [metric, setMetric] = useState('Top weight');
+  const [chartData, setChartData] = useState(false);
   const [logging, setLogging] = useState(false);
   const [examples] = useState(exampleHistory);
   const sample =
@@ -266,7 +267,9 @@ export default function ProgressScreen() {
   return (
     <>
       <View style={s.row}>
-        <Text style={[s.title, s.fill]}>Progress</Text>
+        <Text accessibilityRole="header" style={[s.title, s.fill]}>
+          Progress
+        </Text>
         <Pressable
           ref={trigger}
           accessibilityRole="button"
@@ -455,6 +458,12 @@ export default function ProgressScreen() {
       </View>
       <Choices items={['Body part', 'Exercise']} selected={[mode]} pick={setMode} />
       <View style={s.card}>
+        {!!sets.length && (
+          <Button
+            title={chartData ? 'Hide chart data' : 'View chart data'}
+            onPress={() => setChartData(!chartData)}
+          />
+        )}
         {!sets.length ? (
           <Text style={s.copy}>
             No dated sets in this range. Try a longer period or log a workout.
@@ -463,6 +472,12 @@ export default function ProgressScreen() {
           <>
             <Text style={s.label}>SETS BY PRIMARY MUSCLE</Text>
             <Radar values={distribution} />
+            {chartData &&
+              muscles.map((name, index) => (
+                <Text key={name} style={s.copy}>
+                  {name}: {distribution[index]} {distribution[index] === 1 ? 'set' : 'sets'}
+                </Text>
+              ))}
             {!!unassigned && <Text style={s.copy}>{unassigned} sets unclassified.</Text>}
           </>
         ) : (
@@ -537,6 +552,29 @@ export default function ProgressScreen() {
               <Trend series={series} first={first} last={first === last ? '' : last} />
             ) : (
               <Text style={s.copy}>No weights logged. Select Most reps to view your trend.</Text>
+            )}
+            {chartData && (
+              <>
+                <Text accessibilityRole="header" aria-level={2} style={s.name}>
+                  Weekly {metric.toLowerCase()}
+                </Text>
+                <Text style={s.copy}>Weeks without a value are omitted.</Text>
+                {series.map(({ name, values }) => (
+                  <View key={name} style={{ gap: 4 }}>
+                    <Text style={s.buttonText}>{name}</Text>
+                    {values.every((value) => value === null) && (
+                      <Text style={s.copy}>No values in this range.</Text>
+                    )}
+                    {values.map((value, index) =>
+                      value === null ? null : (
+                        <Text key={index} style={s.copy}>
+                          {weekLabel(index)}: {Number(value.toFixed(1))} {unit}
+                        </Text>
+                      ),
+                    )}
+                  </View>
+                ))}
+              </>
             )}
             <Text style={s.label}>LATEST SETS</Text>
             {sets

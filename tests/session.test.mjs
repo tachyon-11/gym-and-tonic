@@ -2,14 +2,46 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classify, detectWorkout, matches, nearby, sample, best } from '../src/session.ts';
 import {
+  changedRoutine,
   mergeSets,
   parseSets,
   parseWorkout,
+  routineTranscript,
   setLabel,
   validSet,
   workoutTemplate,
 } from '../src/sets.ts';
 import { metrics, savedSessions, shortSummary, summaryInput } from '../src/history.ts';
+
+test('spoken routine names stay separate from exercise names and repeated sets', () => {
+  const { name, body } = routineTranscript(
+    'Create a routine called push day with bench press three sets of 10 reps at 25 kilograms, then shoulder press two sets of 8 reps at 15 kilograms.',
+  );
+  assert.equal(name, 'push day');
+  assert.deepEqual(parseWorkout(body, ['Bench', 'Shoulder press']), {
+    Bench: Array(3).fill({ kg: '25', reps: '10' }),
+    'Shoulder press': Array(2).fill({ kg: '15', reps: '8' }),
+  });
+  const plain = routineTranscript('Bench three sets of ten, squat two sets of eight');
+  assert.equal(plain.name, undefined);
+  assert.deepEqual(parseWorkout(plain.body, ['Bench', 'Squat']), {
+    Bench: Array(3).fill({ kg: '', reps: '10' }),
+    Squat: Array(2).fill({ kg: '', reps: '8' }),
+  });
+});
+
+test('only changes in logged exercise or set counts need a routine decision', () => {
+  const template = { moves: ['Bench', 'Squat'], plan: { Bench: [{}], Squat: [{}, {}] } };
+  const bench = { lift: 'Bench', kg: 30, reps: 9 };
+  const squat = { lift: 'Squat', kg: 50, reps: 5 };
+  const entries = [bench, squat, { ...squat, kg: 55 }];
+  assert.equal(changedRoutine(template, entries), false);
+  assert.equal(changedRoutine(template, [bench, squat]), true);
+  assert.equal(changedRoutine(template, [...entries, squat]), true);
+  assert.equal(changedRoutine(template, [bench, bench, squat]), true);
+  assert.equal(changedRoutine(template, [bench, squat, { lift: 'Deadlift' }]), true);
+  assert.equal(changedRoutine({ moves: ['Bench'] }, [bench, bench, bench]), false);
+});
 
 test('partial sets retain only known metrics without counting missing reps as volume', () => {
   assert.ok(validSet({ kg: '22.5', reps: '' }));
@@ -77,6 +109,20 @@ test('recaps reject empty responses and cap long or multiline output', () => {
   assert.ok(shortSummary('Long '.repeat(60)).length <= 120);
 });
 
+test('workout praise compares only last week at the same lift and weight', () => {
+  const bench = { lift: 'Bench', kg: 25, reps: 10, date: '2026-12-25T12:00:00' };
+  const session = { date: bench.date, sets: [bench] };
+  const last = { ...bench, date: '2026-12-19T12:00:00', reps: 8 };
+  const unrelated = [{ ...last, kg: 20 }, { ...last, lift: 'Squat' }, { ...last, date: '2026-12-21T12:00:00' }];
+  assert.equal(summaryInput(session, unrelated).improvement, undefined);
+  assert.equal(summaryInput(session, [last, { ...last, reps: 11 }]).improvement, undefined);
+  assert.equal(summaryInput(session, [last]).improvement.lastWeekBestReps, 8);
+  assert.equal(summaryInput(session).oneLine, true);
+  assert.equal(shortSummary('Great work!\nSecond sentence.', true), 'Great work!');
+  assert.equal(summaryInput({ ...session, comment: 'Felt strong' }).oneLine, false);
+  assert.equal(summaryInput({ ...session, sets: [{ ...bench, note: 'Heavy' }] }).oneLine, false);
+});
+
 test('numbered voice comments update only the intended set and preserve omitted weights', () => {
   const moves = ['Bench', 'Incline bench'];
   const result = parseWorkout('I did incline bench first set 10 reps feeling good', moves);
@@ -92,6 +138,43 @@ test('numbered voice comments update only the intended set and preserve omitted 
   assert.deepEqual(both[0], rows[0]);
   assert.deepEqual(both[1], { kg: '25', reps: '8', note: 'rep 7 was slow' });
   assert.equal(mergeSets(both, parseSets('second set 9 reps felt better'))[1].kg, '25');
+});
+
+test('exercise last fills the first blank row and repeated dictation extends the draft', () => {
+  assert.deepEqual(parseWorkout('Add exercise squat', ['Squat']), { Squat: [] });
+  assert.deepEqual(parseSets('add another set of 8 reps at 20kg'), [{ kg: '20', reps: '8' }]);
+  const blank = { kg: '', reps: '' };
+  const first = parseWorkout('I did 4 reps 20 kg on bench', ['Bench']).Bench;
+  const rows = mergeSets([blank, blank, blank], first);
+  assert.deepEqual(rows, [{ kg: '20', reps: '4' }, blank, blank]);
+  const three = parseSets('I did 3 sets of 10 reps with 25 kg');
+  const expected = Array(3).fill({ kg: '25', reps: '10' });
+  assert.deepEqual(mergeSets(rows, three), [rows[0], ...expected]);
+  assert.deepEqual(mergeSets([blank, blank, blank], parseSets('4 sets of 10 reps with 25 kg')), [
+    ...expected,
+    expected[0],
+  ]);
+  assert.equal(parseSets('3 sets of 1- reps with 25 kg'), undefined);
+});
+
+test('follow-up comments and corrections preserve measurements and other sets', () => {
+  const rows = mergeSets([], parseSets('3 sets of 10 reps with 25 kg'));
+  const note = parseSets('I felt a bit tired after logging my second set.');
+  const updated = mergeSets(rows, note);
+  assert.deepEqual(updated[1], { kg: '25', reps: '10', note: 'felt a bit tired' });
+  assert.equal(updated[0], rows[0]);
+  assert.equal(updated[2], rows[2]);
+  assert.equal(mergeSets([], note), undefined);
+  const edited = mergeSets(updated, parseSets('change second set to 8 reps'));
+  assert.deepEqual(mergeSets(edited, parseSets('set 2 22.5 kg'))[1], {
+    kg: '22.5',
+    reps: '8',
+    note: 'felt a bit tired',
+  });
+  assert.equal(
+    mergeSets(rows.slice(0, 2), parseSets('felt a bit tired'))[1].note,
+    'felt a bit tired',
+  );
 });
 
 test('multiple spoken set notes stay separate', () => {

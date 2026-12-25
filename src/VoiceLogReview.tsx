@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,7 +12,7 @@ import {
 } from './VoiceLogData';
 import { Button, Choices, Field, useTheme } from './ui';
 
-type Props = { draft: Draft; onClose: () => void; onSave: (sets: VoiceSet[]) => void };
+type Props = { draft: Draft; onClose: () => void; onSave: (sets: VoiceSet[]) => Promise<boolean> };
 
 function summary(r: VoiceRow) {
   if (r.basis === 'Cardio' || r.basis === 'Hold')
@@ -32,6 +32,8 @@ export function VoiceReview({ draft, onClose, onSave }: Props) {
   const [editing, edit] = useState(-1);
   const [checked, check] = useState(false);
   const [advanced, expand] = useState(false);
+  const saving = useRef(false);
+  const [saveStatus, setSaveStatus] = useState<'ready' | 'saving' | 'failed'>('ready');
   const insets = useSafeAreaInsets();
   const sets = validateBatch(rows);
   const selected = rows[editing];
@@ -46,11 +48,22 @@ export function VoiceReview({ draft, onClose, onSave }: Props) {
   }
   const timed = selected?.basis === 'Hold' || selected?.basis === 'Cardio';
   function close() {
+    if (saving.current) return;
     if (selected) return edit(-1);
     Alert.alert('Discard sets?', 'Nothing has been saved.', [
       { text: 'Keep reviewing', style: 'cancel' },
       { text: 'Discard', style: 'destructive', onPress: onClose },
     ]);
+  }
+  async function save() {
+    if (!sets || saving.current) return;
+    saving.current = true;
+    setSaveStatus('saving');
+    try {
+      if (!(await onSave(sets))) setSaveStatus('failed');
+    } finally {
+      saving.current = false;
+    }
   }
   return (
     <Modal transparent animationType="slide" onRequestClose={close}>
@@ -71,11 +84,12 @@ export function VoiceReview({ draft, onClose, onSave }: Props) {
           }}
         >
           <View style={s.row}>
-            <Text style={[s.title, s.fill, { fontSize: 24 }]}>
+            <Text accessibilityRole="header" style={[s.title, s.fill, { fontSize: 24 }]}>
               {selected ? 'Edit set' : 'Review sets'}
             </Text>
             <Pressable
               onPress={close}
+              disabled={saveStatus === 'saving'}
               accessibilityRole="button"
               accessibilityLabel={selected ? 'Back to review' : 'Discard preview'}
               style={{ height: 48, width: 48, alignItems: 'flex-end', justifyContent: 'center' }}
@@ -87,6 +101,8 @@ export function VoiceReview({ draft, onClose, onSave }: Props) {
             key={editing}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ gap: 12, paddingBottom: 8 }}
+            pointerEvents={saveStatus === 'saving' ? 'none' : 'auto'}
+            importantForAccessibility={saveStatus === 'saving' ? 'no-hide-descendants' : 'auto'}
           >
             {selected ? (
               <>
@@ -245,6 +261,11 @@ export function VoiceReview({ draft, onClose, onSave }: Props) {
               </>
             )}
           </ScrollView>
+          {saveStatus === 'failed' && (
+            <Text accessibilityRole="alert" style={s.error}>
+              Could not save your sets. Your edits are still here. Try again.
+            </Text>
+          )}
           {selected ? (
             <Button
               active
@@ -258,12 +279,14 @@ export function VoiceReview({ draft, onClose, onSave }: Props) {
             <Button
               active
               title={
-                sets
+                saveStatus === 'saving'
+                  ? 'Saving sets…'
+                  : sets
                   ? `Save ${sets.length} ${sets.length === 1 ? 'set' : 'sets'}`
                   : 'Reduce to 60 sets'
               }
-              disabled={!sets || (!!draft.questions.length && !checked)}
-              onPress={() => sets && onSave(sets)}
+              disabled={saveStatus === 'saving' || !sets || (!!draft.questions.length && !checked)}
+              onPress={save}
             />
           )}
         </View>

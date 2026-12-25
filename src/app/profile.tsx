@@ -58,6 +58,9 @@ export default function ProfileScreen() {
   ] as const;
   return (
     <>
+      <Text accessibilityRole="header" style={s.title}>
+        Profile
+      </Text>
       {!!error && <Text style={s.error}>{error}</Text>}
       <View style={s.row}>
         <Pressable
@@ -89,7 +92,7 @@ export default function ProfileScreen() {
           </View>
         </Pressable>
         <View style={s.fill}>
-          <Text style={s.title}>{p.name || 'Your name'}</Text>
+          <Text style={s.name}>{p.name || 'Your name'}</Text>
           <Text style={s.copy}>{[p.experience, p.time].filter(Boolean).join(' · ')}</Text>
           <Text style={s.copy}>Contact details stay on this phone.</Text>
         </View>

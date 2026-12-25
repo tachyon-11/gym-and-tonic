@@ -12,8 +12,9 @@ import { useTheme } from './ui';
 import { maxBytes, parseDraft, voiceWav, type Draft } from './VoiceLogData';
 import type { VoiceProps } from './VoiceLogMic';
 import { VoiceReview } from './VoiceLogReview';
+import { apiBase } from './backend';
 
-const endpoint = 'https://gtvoice-lq3yrddzvbiwk.azurewebsites.net/api/voice';
+const endpoint = `${apiBase}/voice`;
 const auth = getAuth();
 type Attempt = {
   uid: string;
@@ -261,11 +262,12 @@ export function VoiceLog({ disabled, onSave }: VoiceProps) {
         <VoiceReview
           draft={draft}
           onClose={() => reset()}
-          onSave={(sets) => {
+          onSave={async (sets) => {
             const attempt = active.current;
-            if (!attempt || !current(attempt)) return reset();
-            reset();
-            onSave(sets, uuid.v4());
+            if (!attempt || !current(attempt)) return false;
+            const saved = await onSave(sets, uuid.v4());
+            if (saved && current(attempt)) reset();
+            return saved;
           }}
         />
       )}

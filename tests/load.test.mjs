@@ -50,6 +50,10 @@ test('the target stays stable through the week, points pass 100 and accepted tar
 
 test('running uses effort, speed history and goal preferences without double-counting days', () => {
   const run = { km: 5, minutes: 30, effort: 6, date: date(0) };
+  assert.equal(
+    score([], { ...profile, runs: [{ ...run, effort: undefined }] }).current.total,
+    score([], { ...profile, runs: [run] }).current.total,
+  );
   const running = (goals, prior, effort = 6) =>
     score([lift(25)], {
       ...profile,

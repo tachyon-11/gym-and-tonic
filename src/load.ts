@@ -85,7 +85,7 @@ export function tonicLoad(p: Profile, now = new Date()) {
     }
     for (const run of runs) {
       const ratio = relative(run.km / run.minutes, speed);
-      add('Running', ((run.minutes * run.effort) / 6) * ratio, ratio, runFactor);
+      add('Running', ((run.minutes * (run.effort ?? 6)) / 6) * ratio, ratio, runFactor);
     }
     return {
       total: Math.round(total),

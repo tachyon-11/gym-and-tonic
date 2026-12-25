@@ -3,25 +3,101 @@
 ## Expo integration branch: Android test build
 
 The main tabs are Home, Routines, Progress and Circle. Home shows Tonic Load
-and recent sessions. Routines includes full history. Circle → See who’s here
-opens live discovery on signed-in Android devices or a demo. The avatar
+and recent sessions. Routines includes full history. Circle shows training
+partners and opt-in live discovery on signed-in Android devices. On web, Circle →
+Explore demo gym opens the demo directly. The avatar
 opens Profile. Android uses the hosted Firebase-authenticated Azure service
 for hold-to-record, coach, recaps, equipment and suggestions. No local proxy
-or personal Sarvam key is needed. Circle and demo partners are simulations.
-Live Here now is an explicit foreground visit in the 100 m Hill Ridge
+or personal Sarvam key is needed. Live Here now defaults to an explicit foreground visit in the 100 m Hill Ridge
 residential test zone, not proof of gym attendance. Location and publication
 are separate choices. Leave the screen to end the visit. Loss of network
 may leave a profile visible until its lease expires (up to five minutes).
 
 Here now → Explore demo gym opens four fictional profiles without location
-or live matching. Sample comparisons are with Ari. Exiting resets the demo.
+or live matching. Sample comparisons are with Ari. Exiting resets availability.
+At the bottom of a profile, tap Add friend → Scan QR or
+Show QR → Simulate scan → Confirm. The friend appears under My training
+partners with a Demo label until removed, signed out or the app reloads.
+
+### Circle service and in-person pairing
+
+The existing Azure service is unchanged. Without `EXPO_PUBLIC_CIRCLE_URL`,
+the app keeps its existing discovery endpoint and explicitly disables pairing.
+The service in [circle.mjs](./circle.mjs) serves `/social/*` separately from
+voice and coaching. To run a pilot:
+
+1. Use Node 24.2+ and `npm ci --include=dev` (the server uses `firebase-admin`).
+   Run `npm run circle` with Google application default credentials for the
+   app's Firebase project and Firestore access. Never bundle credentials.
+   Default bind is `127.0.0.1:8790`; set `HOST` and `PORT` for your platform.
+   Use a trusted HTTPS host with request limits. No direct client access to
+   Circle collections is needed; keep the deny-by-default Firestore rules.
+2. Set `EXPO_PUBLIC_CIRCLE_URL` to the service root, without `/social`, on
+   the server and in the Android build. For a real venue, also set the same
+   `EXPO_PUBLIC_CIRCLE_GYM` JSON on both, with `id`, `name`, numeric `lat`,
+   `lon` and `radius` (30–200 metres). Use verified venue coordinates only.
+   Build a new APK for the camera module. Membership is based on reported
+   location, not proof of attendance.
+3. Configure Firestore TTL on `purgeAt` for `circleVisits` and `circleInvites`
+   before live use. Expiry checks apply immediately, but without TTL expired
+   documents remain stored. The server stores the venue, visit times and
+   visible card, not raw GPS coordinates. Paired names and photo snapshots
+   remain until removal or blocking. Blocks and reports are separate records.
+4. On two signed-in Android phones, open Circle, opt into the foreground
+   location check, remain inside for two minutes, then make both profiles
+   visible. Select Add partner → Show my QR on one and Scan QR on the other.
+   Both confirm the name and photo within 60 seconds. Codes are single-use;
+   leaving or hiding ends eligibility. An internet connection is required.
+   Check My training partners after leaving. Manage → Remove disconnects
+   both accounts; Block also prevents future pairing and mutual discovery.
+
+`npm run test:firestore` tests these transitions with synthetic visits and
+the local emulator. It does not exercise the physical camera or production auth.
 
 On Android, grant microphone access once, then hold the mic until
 Listening appears. Release to review, or slide off to cancel. Tap a row to
 correct it and save the batch once. Nothing is logged on release alone.
+If a local save fails, the voice review keeps your edits so you can retry.
+In Progress, use View chart data for muscle counts or weekly exercise values.
 
-For Android use a native Expo build, not Expo Go. Register package
-`app.gymandtonic.demo` in the same Firebase project as the original app.
+## Shared Firebase backend
+
+For a new team project, create a Firebase project, invite your teammate under
+Users and permissions, enable Authentication → Google, and create the default
+Firestore database in production mode. Register Android app `app.gymandtonic.demo`
+with the SHA-1 from the signing key used by Expo. If Google reports the same
+package and SHA-1 already registered elsewhere, coordinate with the original
+project owner rather than deleting their OAuth client.
+
+Test locally with Node 24 and JDK 21 or 22: `npm run test:firestore`. This uses
+the loopback emulator with synthetic accounts, not your cloud database.
+The rules allow private reads and atomic appends of the head, change and
+receipt. They cannot inspect the serialized workout JSON inside a change.
+
+Deploy only to the **new** project (replace `NEW_PROJECT_ID`):
+
+```sh
+npx firebase-tools@14.27.0 login
+npx firebase-tools@14.27.0 deploy --only firestore:rules --project NEW_PROJECT_ID
+```
+
+The existing Azure service is separate from Firestore. Before switching the
+app, have its operator configure token verification for the new Firebase
+project, or set `EXPO_PUBLIC_API_BASE_URL` to your own HTTPS API root (including
+`/api`) in the build environment. It must serve `/voice`, `/tonic/*` and
+`/social/*`. Only use a trusted service: it receives Firebase ID tokens and
+submitted data. No endpoint override is needed for the original deployment.
+Existing accounts and history are not migrated by switching projects.
+
+For a separate Firebase sign-in and sync test, use
+`npx eas-cli@latest build --platform android --profile firebase-test`.
+This uses the development environment's Firebase variables, not preview's.
+Use a spare device: the APK has the same package and signing key and can
+replace an existing installation. Test with the same Google account on two
+devices and confirm a saved workout appears once after reconnecting.
+
+For Android use a native Expo build, not Expo Go. Use the same Firebase
+project for both developers.
 Put its updated `google-services.json` at the project root and set
 `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in `.env.local` to the OAuth web client
 ID (type 3). Register the signing certificate of the APK being tested.
@@ -58,18 +134,26 @@ emulator, install Android Studio and platform tools, start a virtual device
 from Device Manager, and press `a` in the Expo terminal. For Expo Go on a
 phone, start Expo with `npm start -- --lan` on a trusted network instead.
 
-Tap the avatar for Profile and open Circle for the demo inbox after adding
-a partner. An empty Circle previews sample training partners without adding
-them to your crew. Sample insights, routine templates, record selection
-and partner messages remain previews.
+Tap the avatar for Profile. Fictional partners are labeled Demo in Circle.
+Sample insights, the Edit routine screen and record selection remain previews.
 Profile → Appearance previews System (default), Light or Dark across the
 app. Save profile to keep it locally or Discard to restore the previous theme.
 Rebuild existing Android development clients for automatic system appearance.
 
 Routines separates the template from your most recent dated set per exercise.
-Tap Start workout on a card or expand its heading to see targets, last sets
-and planned reps. Create routine is beside the page title; equipment
+Tap Start workout on a card, or View plan to see planned reps, last sets,
+and target muscles. Create routine is beside the page title; equipment
 identification and split preferences are under Training tools.
+
+Create a reusable plan from Routines → Create routine or Home → Start workout
+→ + Create routine. Tap the mic and say “Create a routine called Push Day
+with bench press three sets of ten reps at 25 kilograms, then shoulder press
+two sets of eight reps at 15 kilograms.” Tap Use recording, review the rows,
+close dictation and tap Save routine. Without a name the exercise list is used.
+Home → Log session → Strength supports the same dictation: Save as routine
+saves only the plan, while Finish workout logs a completed session instead.
+Plans are stored in the local profile, not synced to other devices.
+
 Progress counts runs and lifts on the same local date as one training day.
 The weekly checkmarks reflect logged activity, not a requirement to train daily.
 
@@ -77,10 +161,14 @@ The weekly checkmarks reflect logged activity, not a requirement to train daily.
 
 Home shows uncapped points for the local Monday–Sunday week, with a ring
 that fills at the target. The example week disappears with your first real
-set or run. Use Log → Run for distance, minutes and perceived session effort
-(1–10). Log or Start records optional strength session effort (default 6).
-Review, then choose Save run or Save workout. The review screen flags an
-unsaved session and confirms after it is saved. Load details lets you select priority muscles.
+set or run. Use Log → Run for distance and minutes. Scoring uses neutral
+effort (6) when there is no historical rating. Exercise notes are optional.
+With foreground location permission, Android and iOS look up the area
+for today's session. Remove it before saving to omit it. Only the area
+label is saved and synced, never coordinates. Web and backdated sessions
+omit the area. Location is not required to save.
+Use Finish workout to save and open the session details. Runs still use
+Review on Home → Save run. Load details lets you select priority muscles.
 
 This is a goal-weighted consistency score, not a physiological measurement,
 calorie estimate, readiness test or exercise prescription. Don't compare
@@ -121,27 +209,58 @@ scale, multipliers, caps and target range are app heuristics, not validated
 clinical thresholds.
 
 Home → Start → Upper push → floating microphone (bottom right) → Try example fills bench and
-shoulder press together without a key. Name each exercise before its sets.
-Without a name, choose a destination if there isn't exactly one exercise.
-For live input use Record workout → Stop & send.
+shoulder press together without a key. Name each exercise before its sets,
+or say “I did 4 reps 20 kg on bench”. New sets fill blank rows first,
+then add rows. Without a name, the editor uses the last exercise edited
+or asks you to choose one if the destination is unclear.
+“Felt a bit tired after logging my second set” adds a comment without
+changing weight or reps. “Change second set to 8 reps” corrects that row.
+
+In Routines → Start workout, use **Review with AI** on a typed or unfilled
+transcript. This sends the transcript, current exercise names, active exercise
+and logged measurements (not notes, targets or history) to Sarvam via the
+proxy. Preview the batch, then Apply edits or Dismiss. Changing the draft
+invalidates the preview. Undo fill reverts the batch; saving remains manual.
+Open **Add exercises** below the exercise list, check multiple exercises
+and tap **Done selecting**. New exercises appear at the bottom in selection
+order with one blank set each. **+ Add set** adds more. Routine exercises
+keep their planned set counts. Sarvam sees the same catalog
+as the dropdown. `logSets` can add an
+explicitly named catalog exercise to this draft. `editSet` and `addComment`
+require a logged row. Run `node --test tests/workoutEdits.live.mjs` with
+the local proxy running to test synthetic examples using Sarvam credits.
+The local Node 24 proxy serves `POST /workout-edits`; Android requires the
+same authenticated handler at `/api/tonic/workout-edits` on the hosted API.
+The standalone Android quick logger uses its separate `/api/voice` contract.
+
+For live input, tap Record workout to open the dock and start the mic. Use
+recording sends the clip; closing the dock or discarding it does not.
 Use one weight per phrase, for example “three sets of eight at 22.5 kg”.
 For individual updates, say “Incline bench first set 10 reps feeling good”
 or “Incline bench second set 8 reps at 25 kg note rep 7 was slow”. Numbered
-updates keep other rows intact. Tap the comment icon to enter a note manually.
-Review or undo the fill. Start and Log sessions can add sets to
-Progress via Review in Progress → Save workout. Skip unused rows and exercises.
+updates keep other rows intact. Tap the comment icon beside an exercise to
+add a note. Dictated set comments appear in the exercise note with the set number.
+Review or undo the fill, then tap Finish workout. Skip unused rows and exercises.
 Enter weight, reps or both. Only sets with both count toward volume.
-When starting from a routine, Save values only keeps the plan unchanged.
-Update template replaces that routine with just the logged exercises and sets
-when Save workout succeeds. Planned values appear as hints, not completed sets.
+Starting a routine opens the full-screen workout timer. Tap the pencil to
+rename this session. Faded values show the latest logged set or the plan.
+Tick a row to accept its values and start 60 seconds of rest. Manually entered
+and dictated sets also count; untouched hints do not. Cancel workout always
+asks for confirmation. Go back keeps the workout and timer running.
+Finish stops the clock and saves immediately for a matching routine, even
+with different weights or reps. Only changed exercises or logged set counts
+trigger a choice: Save values only keeps the plan, while Update template
+replaces it with the logged exercises and sets.
 
 Home → Recent sessions and Routines → Past sessions open saved workouts
 and runs, newest first. New logs include optional session IDs and details
 on existing history or run records. Older workout sets are grouped by timestamp.
 Sample lifts and drafts never appear here. Backdated sessions show the day only.
 
-AI recap is on by default. Turn it off before Review to keep comments local.
-After Save succeeds, the proxy sends session metrics, exercise names and comments
+AI recap defaults on for strength workouts and off for runs. Turn it off
+before finishing to skip sending data for a recap. After saving, the proxy
+sends metrics, exercise names, any comments and an optional comparison
+with last week's best reps for the same lift and weight
 to Sarvam, not the profile, place or session title. Recaps are cached separately
 on the device. If unavailable, open the session to retry without saving again.
 
@@ -159,8 +278,8 @@ under Progress → Manage logged sets before logging your own. Progress bars sho
 six sets per exercise. Storage is local and unencrypted; use fictional data.
 No login, public directory, location history or cross-device messages.
 
-The demo supports availability filters, member profiles and hiding samples.
-It never adds people to Circle or sends invitations.
+The demo supports availability filters, member profiles and simulated QR pairing.
+Demo pairing never sends invitations, opens the camera or creates live connections.
 
 ## Optional Sarvam features
 
@@ -183,7 +302,7 @@ recent conversation, goal tags, split and active exercises. Coach questions
 use Saaras transcription to preserve Hindi. With spoken replies on, the reply
 text goes to `bulbul:v4-flash` for Hindi or English playback, falling back to
 device speech if unavailable. Recordings are limited to 25 seconds and only
-sent on Stop & send. Routines → Split & training preferences → Suggest tags & plan (web)
+sent when you choose Use recording. Routines → Split & training preferences → Suggest tags & plan (web)
 sends fitness fields and feedback for reviewable suggestions without contact
 fields or photos.
 Typed goal and workout shortcuts work offline using keyword rules.

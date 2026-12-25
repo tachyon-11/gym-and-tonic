@@ -1,6 +1,16 @@
 import type { Entry } from './session';
 
-export type SetRow = { kg: string; reps: string; note?: string; position?: number };
+export type SetRow = { kg: string; reps: string; note?: string; position?: number; checked?: boolean };
+
+export function changedRoutine(
+  template: { moves: string[]; plan?: Record<string, unknown[]> },
+  entries: { lift: string }[],
+) {
+  const counts = new Map<string, number>();
+  for (const { lift } of entries) counts.set(lift, (counts.get(lift) ?? 0) + 1);
+  return counts.size !== template.moves.length ||
+    template.moves.some((move) => counts.get(move) !== (template.plan?.[move]?.length ?? 3));
+}
 
 export function setLabel({ kg, reps, measurement }: Pick<Entry, 'kg' | 'reps' | 'measurement'>) {
   if (measurement) return measurement;
@@ -8,7 +18,7 @@ export function setLabel({ kg, reps, measurement }: Pick<Entry, 'kg' | 'reps' | 
   return `${kg === null ? '' : `${kg} kg × `}${reps} ${reps === 1 ? 'rep' : 'reps'}`;
 }
 
-export function workoutTemplate(entries: Entry[]) {
+export function workoutTemplate(entries: Pick<Entry, 'lift' | 'kg' | 'reps'>[]) {
   const plan: Record<string, Pick<Entry, 'kg' | 'reps'>[]> = {};
   for (const { lift, kg, reps } of entries) (plan[lift] ??= []).push({ kg, reps });
   return plan;
@@ -29,6 +39,13 @@ export const exerciseCatalog: Record<string, { muscle: string; pattern: RegExp }
 };
 export const exercises = Object.keys(exerciseCatalog);
 
+export function routineTranscript(text: string) {
+  const prefix = text.trim().match(
+    /^(?:please\s+)?(?:create|make|save|add)\s+(?:(?:a|my|new|a new)\s+)?routine(?:\s+(?:called|named)\s+(.{1,80}?))?(?:\s+with\b|[:,.])[\s,:]*/i,
+  );
+  return { name: prefix?.[1]?.trim(), body: text.trim().slice(prefix?.[0].length ?? 0) };
+}
+
 export function parseWorkout(
   text: string,
   available: string[],
@@ -44,9 +61,20 @@ export function parseWorkout(
       }));
     })
     .sort((a, b) => a.start - b.start);
+  if (mentions.length === 1) {
+    const { name, start, end } = mentions[0];
+    const before = text.slice(0, start);
+    if (/^add\s+(?:exercise\s+)?$/i.test(before) && /^[.!?\s]*$/.test(text.slice(end))) {
+      return { [name]: [] };
+    }
+    if (/\b(?:on|for)\s+(?:the\s+)?$/i.test(before) && /^[.!?\s]*$/.test(text.slice(end))) {
+      const sets = parseSets(before.replace(/\b(?:on|for)\s+(?:the\s+)?$/i, ''));
+      return sets && { [name]: sets };
+    }
+  }
   if (
     !mentions.length ||
-    !/^[\s,]*(?:i\s+)?(?:did|completed|performed)?\s*$/i.test(text.slice(0, mentions[0].start))
+    !/^[\s,]*(?:i\s+)?(?:did|completed|performed|add)?\s*$/i.test(text.slice(0, mentions[0].start))
   )
     return;
   const result: Record<string, SetRow[]> = {};
@@ -88,6 +116,10 @@ const tens: Record<string, number> = {
   ninety: 90,
 };
 
+export function spokenCount(word: string) {
+  return Object.hasOwn(words, word) ? words[word] : Number(word);
+}
+
 export function validSet({ kg, reps }: SetRow) {
   return (
     (!kg || (/^\d+(\.\d+)?$/.test(kg) && Number(kg) > 0 && Number(kg) <= 1500)) &&
@@ -96,18 +128,31 @@ export function validSet({ kg, reps }: SetRow) {
 }
 
 export function mergeSets(current: SetRow[], incoming: SetRow[]) {
-  if (!incoming.some((row) => row.position)) return incoming;
   const rows = [...current];
   for (const { position, kg, reps, note } of incoming) {
-    const index = position ? position - 1 : rows.length;
+    const blank = rows.findIndex((row) => !row.kg && !row.reps && !row.note);
+    const index = position
+      ? position - 1
+      : !kg && !reps
+        ? rows.findLastIndex((row) => row.kg || row.reps)
+        : blank < 0
+          ? rows.length
+          : blank;
+    if (!reps && !kg && !rows[index]?.reps && !rows[index]?.kg) return;
     while (rows.length <= index) rows.push({ kg: '', reps: '' });
     const prior = rows[index];
-    rows[index] = { kg: kg || prior.kg, reps, note: note ?? prior.note };
+    rows[index] = { ...prior, kg: kg || prior.kg, reps: reps || prior.reps };
+    if (kg || reps) delete rows[index].checked;
+    if (note) rows[index].note = prior.note ? `${prior.note}; ${note}` : note;
   }
   return rows;
 }
 
 export function parseSets(transcript: string): SetRow[] | undefined {
+  const after = transcript.match(
+    /^(?:i\s+)?((?:felt|feeling|struggled)\b.+?)\s+after\s+(?:logging\s+)?(?:my\s+|the\s+)?((?:\w+\s+set|set\s+\w+))[.!?]*$/i,
+  );
+  if (after) transcript = `${after[2]} ${after[1]}`;
   const comment = transcript.match(
     /\b(?:(?:note|comment)\s*[:,-]?\s*(.+)|((?:feeling|felt|feels?|struggled|easy|hard|last rep)\b.*))$/i,
   );
@@ -130,11 +175,26 @@ export function parseSets(transcript: string): SetRow[] | undefined {
       : Number(marker[2] ?? marker[3])
     : undefined;
   if (position !== undefined && (position < 1 || position > 30)) return;
-  const text = normalized.replace(marker?.[0] ?? '', ' ');
+  const text = normalized
+    .replace(marker?.[0] ?? '', ' ')
+    .replace(/^\s*add\s+(?:(?:a|another)\s+set\s+)?/, '')
+    .replace(/^\s*(?:change|edit|update|correct)\s+(?:my\s+)?(?:to\s+)?/i, '');
+  if (
+    note &&
+    /^(?:i\b)?[\s,.:;-]*$/.test(text.trim()) &&
+    !/\b(?:sets?|\d+|reps?|kg)\b/i.test(note)
+  ) {
+    return [{ position, kg: '', reps: '', note }];
+  }
   const weights = [...text.matchAll(/(\d+(?:\.\d+)?)\s*(?:kgs?|kilos?|kilograms?)\b/g)];
   if (weights.length > 1 || /[-−]\s*\d|\d\s*[/–]\s*\d/.test(text)) return;
-  if (!weights.length && (!(position || note) || !/\b(reps?|repetitions?)\b/.test(text))) return;
+  if (!weights.length && !/\b\d+\s+sets?\s+of\s+\d+\b/.test(text) &&
+      (!(position || note) || !/\b(reps?|repetitions?)\b/.test(text))) return;
   const rest = text.replace(weights[0]?.[0] ?? '', ' ');
+  if (position && weights.length && /^[\s,.:;!?]*$/.test(rest)) {
+    const row = { position, kg: weights[0][1], reps: '' };
+    return validSet(row) ? [row] : undefined;
+  }
   const count = rest.match(/\b(\d+)\s*sets?\b/);
   const list = rest
     .replace(count?.[0] ?? '', ' ')

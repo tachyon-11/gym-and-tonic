@@ -25,6 +25,13 @@
     "plugins": [
       "expo-font",
       "expo-audio",
+      ["expo-camera", { "cameraPermission": "Scan a training partner’s QR code.", "recordAudioAndroid": false }],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Use your location to label workouts with the nearby area and find gym partners when you join live discovery."
+        }
+      ],
       "expo-router",
       "@react-native-firebase/app",
       "@react-native-firebase/auth",

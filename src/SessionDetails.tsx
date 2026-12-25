@@ -109,7 +109,14 @@ export function SessionDetails({ session }: { session: Session }) {
       </View>
       {session.sets.map((set, index) => (
         <View key={index} style={{ gap: 4 }}>
-          {session.sets[index - 1]?.lift !== set.lift && <Text style={s.name}>{set.lift}</Text>}
+          {session.sets[index - 1]?.lift !== set.lift && (
+            <>
+              <Text style={s.name}>{set.lift}</Text>
+              {session.exerciseNotes?.filter(({ lift }) => lift === set.lift).map(({ note }) => (
+                <Text key={set.lift} selectable style={s.copy}>{note}</Text>
+              ))}
+            </>
+          )}
           <Text style={s.copy}>
             Set {set.setNumber ?? index + 1} · {setLabel(set)}
           </Text>

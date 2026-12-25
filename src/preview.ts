@@ -3,7 +3,7 @@ import type { Profile } from './session';
 import type { Session } from './history';
 import { exerciseCatalog } from './sets';
 
-export const routines = [
+const routines = [
   {
     name: 'Upper push',
     moves: ['Bench', 'Shoulder press', 'Triceps extension'],
@@ -20,6 +20,12 @@ export const routines = [
     targets: ['Quads', 'Hamstrings', 'Glutes'],
   },
 ];
+export function routinesFor(profile: Profile) {
+  const custom = Object.keys(profile.templates ?? {})
+    .filter((name) => !routines.some((routine) => routine.name === name))
+    .map((name) => ({ name, moves: [], targets: [] }));
+  return [...routines, ...custom];
+}
 export function routinePlan(profile: Profile, routine: (typeof routines)[number]) {
   const plan = profile.templates?.[routine.name];
   const moves = plan ? Object.keys(plan) : routine.moves;
@@ -50,18 +56,22 @@ export type Panel =
   | 'Equipment'
   | 'Session details'
   | 'Edit records';
-export type SessionDraft = { id: string; summarize: boolean } & (
-  { kind: 'workout'; sets: number; routine?: string } | { kind: 'run' }
-);
+export type SessionDraft = { id: string; summarize: boolean; kind: 'workout' | 'run' };
 
 type Preview = {
+  demoFriends: string[];
+  setDemoFriend: (id: string, added: boolean) => void;
   token?: () => Promise<string>;
   p: Profile;
   saved: Profile;
   showSession: (session: Session) => void;
   summaries: Record<string, { text?: string; error?: string }>;
   summarize: (session: Session) => void;
-  update: (patch: Partial<Profile>, sessionDraft?: SessionDraft) => void;
+  update: (patch: Partial<Profile>, sessionDraft?: SessionDraft & { kind: 'run' }) => void;
+  finishWorkout: (entries: Profile['history'], id: string, recap: boolean, routine?: string) => Promise<boolean>;
+  saveRoutine: (name: string, plan: NonNullable<Profile['templates']>[string]) => Promise<boolean>;
+  saving: boolean;
+  saveError: string;
   open: (panel: Panel, routine?: number) => void;
 };
 export const PreviewContext = createContext<Preview | null>(null);

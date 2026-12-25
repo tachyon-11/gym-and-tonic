@@ -8,6 +8,7 @@ import {
   Text,
   View,
   useColorScheme,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -15,11 +16,11 @@ import { StatusBar } from 'expo-status-bar';
 import { Slot, router, usePathname } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { sample, type Profile } from '../session';
-import { PreviewContext, type Panel, type SessionDraft } from '../preview';
+import { PreviewContext, routinesFor, type Panel, type SessionDraft } from '../preview';
 import { Sheet } from '../Sheet';
 import { recapKey, savedSessions, shortSummary, summaryInput, type Session } from '../history';
 import { tonicRequest } from '../Tonic';
-import { Button, Choices, ThemeContext, darkTheme, lightTheme } from '../ui';
+import { Button, ThemeContext, darkTheme, lightTheme } from '../ui';
 import { workoutTemplate } from '../sets';
 import { useFonts } from 'expo-font';
 import { AccountGate, type Account } from '../Account';
@@ -47,6 +48,7 @@ export default function Layout() {
 }
 
 function App({ account }: { account?: Account }) {
+  const { width } = useWindowDimensions();
   const storageKey = account ? `gym-tonic.owner.v1.${account.uid}` : 'gym-tonic.profile.v1';
   const path = usePathname();
   const [saved, setSaved] = useState(sample);
@@ -61,7 +63,7 @@ function App({ account }: { account?: Account }) {
   const [syncError, setSyncError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [pendingSession, setPendingSession] = useState<SessionDraft>();
-  const [updateTemplate, setUpdateTemplate] = useState(false);
+  const [demoFriends, setDemoFriends] = useState<string[]>([]);
   const [panel, setPanel] = useState<{
     title: Panel;
     routine: number;
@@ -76,8 +78,9 @@ function App({ account }: { account?: Account }) {
     const key = recapKey(session);
     setSummaries((current) => ({ ...current, [key]: {} }));
     try {
-      const { reply } = await tonicRequest('summary', JSON.stringify(summaryInput(session)));
-      const text = shortSummary(reply);
+      const input = summaryInput(session, saved.history);
+      const { reply } = await tonicRequest('summary', JSON.stringify(input));
+      const text = shortSummary(reply, input.oneLine);
       await AsyncStorage.setItem(key, text);
       setSummaries((current) => ({ ...current, [key]: { text } }));
     } catch {
@@ -165,50 +168,65 @@ function App({ account }: { account?: Account }) {
     }
     setError('');
     setNotice('');
-    if (sessionDraft) {
-      setPendingSession(sessionDraft);
-      setUpdateTemplate(false);
-    }
+    if (sessionDraft) setPendingSession(sessionDraft);
     setProfile((current) => ({ ...current, ...patch }));
   }
-  async function save(next: Profile, voiceId?: string) {
-    if (!next.name.trim() || !next.split.trim())
-      return setError('Enter your name and training split.');
-    if (next.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email))
-      return setError('Check your email address.');
-    if (next.phone && !/^\+?[\d ()-]+$/.test(next.phone))
-      return setError('Check your phone number.');
+  function finishWorkout(entries: Profile['history'], id: string, recap: boolean, routine?: string) {
+    const next = { ...p, history: [...p.history, ...entries] };
+    if (routine) next.templates = { ...p.templates, [routine]: workoutTemplate(entries) };
+    return save(next, undefined, { kind: 'workout', id, summarize: recap });
+  }
+  async function saveRoutine(name: string, plan: ReturnType<typeof workoutTemplate>) {
+    if (dirty) {
+      setError('Save or discard your other changes before creating a routine.');
+      return false;
+    }
+    if (routinesFor(p).some((routine) => routine.name.toLowerCase() === name.toLowerCase())) {
+      setError('A routine with that name already exists. Choose another name.');
+      return false;
+    }
+    return save({ ...p, templates: { ...p.templates, [name]: plan } });
+  }
+  async function save(next: Profile, voiceId?: string, draft = pendingSession) {
+    const validationError =
+      !next.name.trim() || !next.split.trim()
+        ? 'Enter your name and training split.'
+        : next.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email)
+          ? 'Check your email address.'
+          : next.phone && !/^\+?[\d ()-]+$/.test(next.phone)
+            ? 'Check your phone number.'
+            : '';
+    if (validationError) {
+      setError(validationError);
+      return false;
+    }
     setStatus('saving');
     setError('');
     setNotice('');
-    if (updateTemplate && pendingSession?.kind === 'workout' && pendingSession.routine) {
-      const entries = next.history.filter((entry) => entry.sessionId === pendingSession.id);
-      next = {
-        ...next,
-        templates: { ...next.templates, [pendingSession.routine]: workoutTemplate(entries) },
-      };
-    }
     try {
-      if (account && pendingSession) next = queueSession(next, pendingSession.id);
+      if (account && draft) next = queueSession(next, draft.id);
       await AsyncStorage.setItem(storageKey, JSON.stringify(next));
       setSaved(next);
       setProfile(next);
-      if (pendingSession) {
+      if (draft) {
         const session = savedSessions(next).find(
-          (item) => item.id === (account ? `android:${pendingSession.id}` : pendingSession.id),
+          (item) => item.id === (account ? `android:${draft.id}` : draft.id),
         );
         setLastSaved(session);
-        setNotice(pendingSession.kind === 'run' ? 'Run saved.' : 'Workout saved.');
+        setNotice(draft.kind === 'run' ? 'Run saved.' : 'Workout saved.');
         setPendingSession(undefined);
-        if (session && pendingSession.summarize) void summarize(session);
+        if (session && draft.summarize) void summarize(session);
+        if (session && draft.kind === 'workout') showSession(session);
       }
       if (voiceId) {
         setLastSaved(savedSessions(next).find((item) => item.id === `android:${voiceId}`));
         setNotice('Workout saved');
       }
       if (account && next.pendingWrites?.length) setRefresh((n) => n + 1);
+      return true;
     } catch {
       setError('Could not save. Check available storage and try again.');
+      return false;
     } finally {
       setStatus('ready');
     }
@@ -225,7 +243,7 @@ function App({ account }: { account?: Account }) {
   }
   if (
     account &&
-    status === 'ready' &&
+    (status === 'ready' || status === 'saving') &&
     !p.setupDone &&
     !p.history.length &&
     !p.runs?.length &&
@@ -239,16 +257,26 @@ function App({ account }: { account?: Account }) {
           p,
           saved,
           token: account?.token,
+          demoFriends,
+          setDemoFriend: (id, added) => setDemoFriends((ids) =>
+            added ? [...new Set([...ids, id])] : ids.filter((item) => item !== id),
+          ),
           showSession,
           summaries,
           summarize,
+          finishWorkout,
+          saveRoutine,
+          saving: status === 'saving',
+          saveError: error,
           update,
           open,
         }}
       >
         <SafeAreaView style={s.base}>
           <StatusBar style={dark ? 'light' : 'dark'} />
-          <View style={[s.frame, Platform.OS === 'web' && { maxHeight: 875, borderRadius: 24 }]}>
+          <View
+            style={[s.frame, Platform.OS === 'web' && width > 600 && { maxHeight: 875, borderRadius: 24 }]}
+          >
             <View
               style={s.fill}
               accessibilityElementsHidden={!!panel}
@@ -341,11 +369,12 @@ function App({ account }: { account?: Account }) {
                   >
                     <VoiceLog
                       disabled={false}
-                      onSave={(sets, id) => {
+                      onSave={async (sets, id) => {
                         try {
-                          void save(queueWorkout(p, id, sets, Date.now(), { name: 'Workout' }), id);
+                          return save(queueWorkout(p, id, sets, Date.now(), { name: 'Workout' }), id);
                         } catch {
                           setError('Check the set details before saving.');
+                          return false;
                         }
                       }}
                     />
@@ -366,28 +395,7 @@ function App({ account }: { account?: Account }) {
               </View>
               {dirty ? (
                 <View style={{ padding: 12, gap: 8 }}>
-                  {pendingSession && (
-                    <Text style={s.copy}>
-                      {pendingSession.kind === 'run'
-                        ? 'Run not saved yet.'
-                        : `Workout not saved yet · ${pendingSession.sets} ${pendingSession.sets === 1 ? 'set' : 'sets'}.`}
-                    </Text>
-                  )}
-                  {pendingSession?.kind === 'workout' && pendingSession.routine && (
-                    <View pointerEvents={status === 'saving' ? 'none' : 'auto'}>
-                      <Choices
-                        items={['Save values only', 'Update template']}
-                        selected={[updateTemplate ? 'Update template' : 'Save values only']}
-                        pick={(value) => setUpdateTemplate(value === 'Update template')}
-                      />
-                      {updateTemplate && (
-                        <Text style={s.copy}>
-                          Replace {pendingSession.routine} with just the exercises and sets you
-                          logged.
-                        </Text>
-                      )}
-                    </View>
-                  )}
+                  {pendingSession && <Text style={s.copy}>Run not saved yet.</Text>}
                   <View style={s.row}>
                     <Button
                       disabled={status === 'saving'}
@@ -405,11 +413,9 @@ function App({ account }: { account?: Account }) {
                         title={
                           status === 'saving'
                             ? 'Saving…'
-                            : pendingSession?.kind === 'run'
+                            : pendingSession
                               ? 'Save run'
-                              : pendingSession
-                                ? 'Save workout'
-                                : path === '/profile'
+                              : path === '/profile'
                                   ? 'Save profile'
                                   : 'Save changes'
                         }

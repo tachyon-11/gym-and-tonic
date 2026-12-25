@@ -1,6 +1,31 @@
 import type { Profile } from './session';
+import { apiBase, circleBase } from './backend.ts';
 
-export const zoneName = 'Hill Ridge test zone';
+const venue = circleBase && process.env.EXPO_PUBLIC_CIRCLE_GYM;
+export const zone: Zone = venue
+  ? JSON.parse(venue)
+  : {
+      id: 'hill-ridge-test',
+      name: 'Hill Ridge test zone',
+      radius: 100,
+      lat: 17.4418244,
+      lon: 78.3445435,
+    };
+if (
+  !zone ||
+  typeof zone.id !== 'string' ||
+  !/^[\w-]+$/.test(zone.id) ||
+  typeof zone.name !== 'string' ||
+  !zone.name.trim() ||
+  !Number.isFinite(zone.lat) ||
+  Math.abs(zone.lat) > 90 ||
+  !Number.isFinite(zone.lon) ||
+  Math.abs(zone.lon) > 180 ||
+  !Number.isFinite(zone.radius) ||
+  zone.radius < 30 ||
+  zone.radius > 200
+)
+  throw new Error('Invalid Circle gym configuration.');
 export const intents = ['Solo', 'Alternate', 'Spotting', 'Need a spot', 'Partner'];
 export type Member = {
   id: string;
@@ -18,7 +43,7 @@ export type Member = {
   next: string;
   regularity: string;
 };
-type Verdict = { score: number; reason: string } | null;
+type Verdict = { score?: number; reason: string } | null;
 type Zone = { id: string; name: string; radius: number; lat: number; lon: number };
 type Visit = {
   state: 'inside' | 'checking' | 'outside';
@@ -26,7 +51,22 @@ type Visit = {
   expires: number;
   members: Member[];
 };
+export type Partner = Pick<Member, 'id' | 'name' | 'photo'>;
+export type Pairing = {
+  code: string;
+  expires: number;
+  other?: Partner;
+  confirmed?: boolean;
+  connected?: boolean;
+};
 type Replies = {
+  partners: { partners: Partner[] };
+  invite: Pairing;
+  scan: Pairing;
+  poll: Pairing;
+  confirm: Pairing;
+  decline: unknown;
+  remove: unknown;
   gyms: { gyms: Zone[] };
   observe: Visit;
   status: Visit;
@@ -76,7 +116,7 @@ export function fitsZone(zone: Zone, fix: Fix, last: number, now: number) {
 
 export class VisitError extends Error {}
 
-async function post<A extends keyof Replies>(
+export async function post<A extends keyof Replies>(
   token: string,
   action: A,
   body: object,
@@ -84,16 +124,15 @@ async function post<A extends keyof Replies>(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {
-    const result = await fetch(
-      `https://gtvoice-lq3yrddzvbiwk.azurewebsites.net/api/social/${action}`,
-      {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      },
-    );
+    const result = await fetch(`${circleBase ?? apiBase}/social/${action}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
     if (result.status === 401) throw new VisitError('Sign in again to use Here now.');
+    if (result.status === 409)
+      throw new VisitError('Pairing unavailable. Check both visits and try a new code.');
     if (!result.ok) throw new VisitError('Here now is unavailable. Try again.');
     return await result.json();
   } finally {
@@ -137,12 +176,9 @@ export class LiveSession {
       if (this.closed) return;
       const zones = gyms.filter(
         (g) =>
-          g.id === 'hill-ridge-test' &&
-          g.radius === 100 &&
-          g.lat === 17.4418244 &&
-          g.lon === 78.3445435,
+          g.id === zone.id && g.radius === zone.radius && g.lat === zone.lat && g.lon === zone.lon,
       );
-      if (zones.length !== 1) throw new VisitError('Test zone unavailable.');
+      if (zones.length !== 1) throw new VisitError('Configured gym unavailable.');
       this.zone = zones[0];
       const sample = async () => {
         if (this.closed || this.sampling || this.state.saving) return;

@@ -8,10 +8,14 @@ import { SessionList } from '../SessionDetails';
 
 export default function Home() {
   const { s, mint, onMint, ink } = useTheme();
-  const { open } = usePreview();
+  const { open, saved } = usePreview();
+  const showExample = !saved.runs?.length && !saved.history.some(({ date }) => date !== 'Demo');
   return (
     <>
-      <View style={s.row}>
+      <Text accessibilityRole="header" style={s.title}>
+        Home
+      </Text>
+      <View style={[s.row, { flexWrap: 'wrap', alignItems: 'stretch' }]}>
         {(
           [
             ['Start workout', 'play'],
@@ -28,7 +32,7 @@ export default function Home() {
               style={({ pressed }) => [
                 s.button,
                 s.row,
-                s.fill,
+                { flexGrow: 1, flexBasis: 148 },
                 start && { backgroundColor: mint },
                 { opacity: pressed ? 0.6 : 1 },
               ]}
@@ -43,20 +47,19 @@ export default function Home() {
       </View>
       <LoadCard />
       <SessionList recent />
-      <View style={s.card}>
-        <View style={s.row}>
-          <Feather name="zap" size={18} color={mint} />
-          <Text style={[s.label, { color: mint }]}>TONIC INSIGHTS · 7 DAYS · SAMPLE</Text>
+      {showExample && (
+        <View style={s.card}>
+          <View style={s.row}>
+            <Feather name="zap" size={18} color={mint} />
+            <Text style={[s.label, { color: mint }]}>EXAMPLE TONIC INSIGHT</Text>
+          </View>
+          <Text style={s.name}>Three sessions, one new best</Text>
+          <Text style={s.copy}>
+            In this example, a runner trained every other day and ran a 5K 42 seconds faster than
+            the previous week.
+          </Text>
         </View>
-        <Text style={s.name}>Three sessions, one new best</Text>
-        <Text style={s.copy}>
-          You trained every other day. Your 5K was 42 seconds faster than last week.
-        </Text>
-        <Text style={s.copy}>
-          Bench held at 60 kg for three sessions. Track reps at the same weight before calling it a
-          plateau.
-        </Text>
-      </View>
+      )}
     </>
   );
 }

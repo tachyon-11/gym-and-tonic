@@ -95,6 +95,7 @@ test('manual save round-trips on a second phone and only fetches subsequent chan
           reps: 9,
           lift: 'Bench',
           note: 'steady',
+          details: { durationSeconds: 3723, exerciseNotes: [{ lift: 'Bench', note: 'Slow tempo' }] },
           effort: 7,
         },
       ],
@@ -104,6 +105,9 @@ test('manual save round-trips on a second phone and only fetches subsequent chan
   const first = mergeCloud({ ...sample, history: [] }, await read(local.pendingWrites));
   assert.equal(first.history.length, 1);
   assert.equal(first.history[0].note, 'steady');
+  const session = savedSessions(first)[0];
+  assert.equal(session.durationSeconds, 3723);
+  assert.deepEqual(session.exerciseNotes, [{ lift: 'Bench', note: 'Slow tempo' }]);
   assert.equal(first.history[0].effort, 7);
   const second = queueWorkout(first, randomUUID(), workout.sets, start + 1);
   const delta = second.pendingWrites[0];

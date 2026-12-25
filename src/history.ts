@@ -42,7 +42,13 @@ export function savedSessions(profile: Profile) {
     .sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
 }
 
-export function metrics({ run, sets }: Session) {
+export function clock(seconds: number) {
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map((part) => String(part).padStart(2, '0'))
+    .join(':');
+}
+
+export function metrics({ run, sets, durationSeconds }: Session) {
   if (run) {
     const seconds = Math.round((run.minutes * 60) / run.km);
     return `${run.km} km · ${run.minutes} min · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} /km`;
@@ -51,6 +57,7 @@ export function metrics({ run, sets }: Session) {
   const reps = sets.reduce((sum, set) => sum + (set.reps ?? 0), 0);
   const volume = sets.reduce((sum, set) => sum + (set.kg ?? 0) * (set.reps ?? 0), 0);
   return [
+    durationSeconds && clock(durationSeconds),
     `${sets.length} ${sets.length === 1 ? 'set' : 'sets'}`,
     reps && `${reps} ${reps === 1 ? 'rep' : 'reps'}`,
     volume && `${Number(volume.toFixed(1)).toLocaleString()} kg × reps`,
@@ -71,9 +78,36 @@ export function recapKey(session: Session) {
   return `gym-tonic.recap.${session.id}.${session.sets.length}`;
 }
 
-export function summaryInput(session: Session) {
+function improvement(session: Session, history: Entry[]) {
+  const monday = new Date(session.date);
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const lastMonday = new Date(monday);
+  lastMonday.setDate(lastMonday.getDate() - 7);
+  const previous = history.filter(({ date }) => {
+    const day = new Date(date);
+    return day >= lastMonday && day < monday;
+  });
+  for (const { lift, kg, reps } of session.sets) {
+    if (!kg || !reps) continue;
+    const best = previous.reduce(
+      (max, set) => (set.lift === lift && set.kg === kg ? Math.max(max, set.reps ?? 0) : max),
+      0,
+    );
+    if (best && reps > best) return { lift, kg, reps, lastWeekBestReps: best };
+  }
+}
+
+export function summaryInput(session: Session, history: Entry[] = []) {
   const { run, sets, comment } = session;
   return {
+    oneLine:
+      !run &&
+      !comment?.trim() &&
+      !session.exerciseNotes?.length &&
+      !sets.some((set) => set.note?.trim()),
+    exerciseNotes: session.exerciseNotes,
+    improvement: run ? undefined : improvement(session, history),
     metrics: metrics(session),
     effort: run?.effort ?? sets[0]?.effort,
     comment,
@@ -81,8 +115,12 @@ export function summaryInput(session: Session) {
   };
 }
 
-export function shortSummary(reply: unknown) {
+export function shortSummary(reply: unknown, oneLine = false) {
   if (typeof reply !== 'string' || !reply.trim()) throw new Error('Empty session summary.');
   const text = reply.trim().split(/\n+/).slice(0, 3).join(' ').replace(/\s+/g, ' ');
-  return text.length <= 120 ? text : `${text.slice(0, 119).replace(/\s+\S*$/, '')}…`;
+  const summary = oneLine ? text.split(/(?<=[.!?])\s/)[0] : text;
+  const limit = oneLine ? 80 : 120;
+  return summary.length <= limit
+    ? summary
+    : `${summary.slice(0, limit - 1).replace(/\s+\S*$/, '')}…`;
 }

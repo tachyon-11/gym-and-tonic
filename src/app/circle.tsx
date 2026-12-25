@@ -1,41 +1,139 @@
-import { Text, View } from 'react-native';
-import { router } from 'expo-router';
-import { useTheme, Button } from '../ui';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { Image, Text, View } from 'react-native';
+import { circleBase } from '../backend';
+import { LiveGym } from '../LiveGym';
+import { Portrait } from '../Gym';
+import { demoPeople } from '../roster';
+import { post, type Partner } from '../LiveGymSession';
 import { usePreview } from '../preview';
-import { demoMembers } from '../session';
+import { Button, useTheme } from '../ui';
 
 export default function Circle() {
-  const { s, mint } = useTheme();
-  const { p, open } = usePreview();
-  const hasCrew = p.friends.length > 0;
-  const names = hasCrew ? p.friends : demoMembers.map((member) => member.name);
+  const { s } = useTheme();
+  const { p, token, demoFriends, setDemoFriend } = usePreview();
+  const [partners, setPartners] = useState<Partner[]>();
+  const revision = useRef(0);
+  const [selected, select] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [blocked, setBlocked] = useState<string[]>([]);
+  const demo = () => router.navigate({ pathname: '/partners', params: { demo: '1' } });
+  const reload = useCallback(() => {
+    if (!token || !circleBase) return;
+    const request = ++revision.current;
+    setError('');
+    void token()
+      .then((key) => post(key, 'partners', {}))
+      .then(
+        (data) => {
+          if (request === revision.current) setPartners(data.partners);
+        },
+        () => {
+          if (request === revision.current) setError('Could not load training partners.');
+        },
+      );
+  }, [token]);
+  useFocusEffect(
+    useCallback(() => {
+      reload();
+      return () => {
+        revision.current++;
+      };
+    }, [reload]),
+  );
+
+  async function change(action: 'remove' | 'block', id: string) {
+    if (!token || busy) return;
+    setBusy(true);
+    try {
+      await post(await token(), action, { id });
+      if (action === 'block') setBlocked((ids) => [...ids, id]);
+      select('');
+      setPartners((list) => list?.filter((person) => person.id !== id));
+      reload();
+    } catch {
+      setError('Could not update this connection. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
-      <Text style={s.title}>Circle</Text>
-      <Button title="See who’s here" active onPress={() => router.navigate('/partners')} />
-      <Text style={s.label}>{hasCrew ? 'YOUR CREW · DEMO' : 'SAMPLE TRAINING PARTNERS'}</Text>
-      {names.map((name) => {
-        const member = demoMembers.find((item) => item.name === name);
-        return (
-          <View key={name} style={[s.card, s.row]}>
-            <View style={[s.avatar, { width: 44, height: 44, borderWidth: 0 }]}>
-              <Text style={[s.name, { color: mint }]}>{name[0]}</Text>
-            </View>
-            <View style={s.fill}>
-              <Text style={s.name}>{name}</Text>
-              {member && (
-                <>
-                  <Text style={s.copy}>{member.goals.join(' · ')}</Text>
-                  <Text style={s.copy}>
-                    {member.days.join(', ')} · {member.time}
-                  </Text>
-                </>
-              )}
-            </View>
+      <Text accessibilityRole="header" style={s.title}>
+        Circle
+      </Text>
+      {token ? (
+        <LiveGym
+          p={p}
+          token={token}
+          onDemo={demo}
+          onPartnersChanged={reload}
+          partners={partners}
+          blocked={blocked}
+        />
+      ) : (
+        <Button title="Explore demo gym" active onPress={demo} />
+      )}
+      <Text accessibilityRole="header" style={s.name}>
+        My training partners
+      </Text>
+      {demoPeople.filter((person) => demoFriends.includes(person.id)).map((person) => (
+        <View key={person.id} style={[s.card, s.row]}>
+          <Portrait person={person} demo />
+          <View style={s.fill}>
+            <Text style={s.name}>{person.name}</Text>
+            <Text style={s.label}>DEMO</Text>
           </View>
-        );
-      })}
-      {hasCrew && <Button title="Demo inbox" onPress={() => open('Inbox')} />}
+          <Button title="Remove" accessibilityLabel={`Remove ${person.name}`} onPress={() => setDemoFriend(person.id, false)} />
+        </View>
+      ))}
+      {!token && demoFriends.length ? null : !token || !circleBase ? (
+        <Text style={s.copy}>
+          {!token
+            ? 'Sign in on Android to connect at the gym.'
+            : 'Partner pairing isn’t configured for this build.'}
+        </Text>
+      ) : error ? (
+        <>
+          <Text accessibilityRole="alert" style={s.error}>
+            {error}
+          </Text>
+          <Button title="Retry" onPress={reload} />
+        </>
+      ) : !partners ? (
+        <Text style={s.copy}>Loading…</Text>
+      ) : !partners.length ? (
+        <Text style={s.copy}>When you’re both visible at the gym, scan a QR code to connect.</Text>
+      ) : (
+        partners.map(({ id, name, photo }) => (
+          <View key={id} style={s.card}>
+            <View style={s.row}>
+              <Image
+                source={{ uri: `data:image/jpeg;base64,${photo}` }}
+                style={[s.avatar, { width: 48, height: 48 }]}
+              />
+              <Text style={[s.name, s.fill]}>{name}</Text>
+              <Button
+                title={selected === id ? 'Cancel' : 'Manage'}
+                onPress={() => select(selected === id ? '' : id)}
+              />
+            </View>
+            {selected === id && (
+              <>
+                <Text style={s.copy}>
+                  Remove disconnects you both. Block also hides you from each other.
+                </Text>
+                <View style={s.wrap}>
+                  <Button title="Remove" disabled={busy} onPress={() => change('remove', id)} />
+                  <Button title="Block" disabled={busy} onPress={() => change('block', id)} />
+                </View>
+              </>
+            )}
+          </View>
+        ))
+      )}
     </>
   );
 }

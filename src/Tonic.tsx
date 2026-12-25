@@ -8,14 +8,16 @@ import {
 import { File } from 'expo-file-system';
 import * as Speech from 'expo-speech';
 import { Feather } from '@expo/vector-icons';
-import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { Button, useTheme } from './ui';
+
+import { apiBase } from './backend';
 
 const canSpeak = Platform.OS !== 'web' || typeof speechSynthesis !== 'undefined';
 
 export async function tonicRequest(
-  path: 'voice' | 'question' | 'speak' | 'chat' | 'target' | 'coach' | 'equipment' | 'summary',
+  path: 'voice' | 'question' | 'speak' | 'chat' | 'target' | 'coach' | 'equipment' | 'summary' | 'workout-edits',
   body: BodyInit,
   type = 'application/json',
   signal?: AbortSignal,
@@ -33,10 +35,7 @@ export async function tonicRequest(
       headers.Authorization = `Bearer ${await user.getIdToken()}`;
       if (getAuth().currentUser?.uid !== user.uid) throw new Error('Account changed.');
     }
-    const base =
-      Platform.OS === 'android'
-        ? 'https://gtvoice-lq3yrddzvbiwk.azurewebsites.net/api/tonic'
-        : 'http://127.0.0.1:8787';
+    const base = Platform.OS === 'android' ? `${apiBase}/tonic` : 'http://127.0.0.1:8787';
     if (signal?.aborted) stop();
     const response = await fetch(`${base}/${path}`, {
       method: 'POST',
@@ -122,55 +121,116 @@ export function Microphone({
   onQuestionStart,
   label = 'Record',
   children,
+  startOnOpen = false,
 }: {
   onText: (text: string) => void;
   onQuestionStart?: () => void;
   label?: string;
   children?: React.ReactNode;
+  startOnOpen?: boolean;
 }) {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const { s, mint, inset } = useTheme();
-  const [state, setState] = useState<'idle' | 'starting' | 'recording' | 'sending'>('idle');
+  const { s, mint, inset, danger } = useTheme();
+  const [state, setState] = useState<'idle' | 'starting' | 'recording' | 'sending'>(
+    startOnOpen ? 'starting' : 'idle',
+  );
   const [error, setError] = useState('');
+  const [seconds, setSeconds] = useState(0);
+  const active = useRef<{ controller: AbortController; recording: boolean } | null>(null);
+  const latestOnText = useRef(onText);
+  useLayoutEffect(() => {
+    latestOnText.current = onText;
+  }, [onText]);
 
-  async function start() {
-    onQuestionStart?.();
-    setError('');
-    setState('starting');
+  useLayoutEffect(
+    () => () => {
+      const attempt = active.current;
+      active.current = null;
+      attempt?.controller.abort();
+      if (attempt?.recording) {
+        void recorder.stop().catch((error) => console.warn('Could not stop microphone on close.', error));
+      }
+    },
+    [recorder],
+  );
+
+  async function capture() {
+    if (active.current) return;
+    const attempt = { controller: new AbortController(), recording: false };
+    active.current = attempt;
+    const { signal } = attempt.controller;
     try {
       const permission = await AudioModule.requestRecordingPermissionsAsync();
+      if (signal.aborted) return;
       if (!permission.granted) throw new Error('Microphone permission denied.');
       if (canSpeak) await Speech.stop();
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      if (signal.aborted) return;
       await recorder.prepareToRecordAsync();
+      if (signal.aborted) {
+        if (Platform.OS === 'web') {
+          // Expo's web recorder releases the prepared stream only after MediaRecorder stops.
+          recorder.record();
+          await recorder.stop();
+        }
+        return;
+      }
       recorder.record();
+      attempt.recording = true;
       setState('recording');
     } catch (e) {
+      if (signal.aborted) {
+        console.warn('Could not clean up microphone startup.', e);
+        return;
+      }
+      active.current = null;
       setError(e instanceof Error ? e.message : 'Microphone unavailable.');
       setState('idle');
     }
   }
+  function start() {
+    if (active.current) return;
+    onQuestionStart?.();
+    setError('');
+    setSeconds(0);
+    setState('starting');
+    void capture();
+  }
+  const startFromLauncher = useEffectEvent(capture);
+  useEffect(() => {
+    if (!startOnOpen) return;
+    const frame = requestAnimationFrame(() => void startFromLauncher());
+    return () => cancelAnimationFrame(frame);
+  }, [startOnOpen]);
 
   const stop = useCallback(
     async (send: boolean) => {
+      const attempt = active.current;
+      if (!attempt?.recording) return;
+      attempt.recording = false;
+      const { signal } = attempt.controller;
       setState('sending');
       try {
         await recorder.stop();
-        if (!send) return;
+        if (!send || signal.aborted) return;
         if (!recorder.uri) throw new Error('No recording found.');
         const clip =
           Platform.OS === 'web'
-            ? await (await fetch(recorder.uri)).blob()
+            ? await (await fetch(recorder.uri, { signal })).blob()
             : await new File(recorder.uri).arrayBuffer();
+        if (signal.aborted) return;
         const { transcript } = await tonicRequest(
           onQuestionStart ? 'question' : 'voice',
           clip,
           clip instanceof ArrayBuffer ? 'audio/mp4' : clip.type,
+          signal,
         );
+        if (signal.aborted) return;
         if (typeof transcript !== 'string' || !transcript.trim())
           throw new Error('No speech detected.');
-        onText(transcript);
+        latestOnText.current(transcript);
       } catch (e) {
+        if (signal.aborted) return;
         setError(
           e instanceof TypeError
             ? 'Voice unavailable. Try again or type below.'
@@ -179,10 +239,13 @@ export function Microphone({
               : 'Recording failed.',
         );
       } finally {
-        setState('idle');
+        if (active.current === attempt) {
+          active.current = null;
+          setState('idle');
+        }
       }
     },
-    [recorder, onText, onQuestionStart],
+    [recorder, onQuestionStart],
   );
 
   const expire = useEffectEvent(
@@ -190,8 +253,13 @@ export function Microphone({
   );
   useEffect(() => {
     if (state !== 'recording') return;
+    const started = Date.now();
+    const clock = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
     const timer = setTimeout(() => expire(), 25000);
-    return () => clearTimeout(timer);
+    return () => {
+      clearInterval(clock);
+      clearTimeout(timer);
+    };
   }, [state]);
 
   return (
@@ -230,14 +298,23 @@ export function Microphone({
             <Feather name="mic" size={19} color={mint} />
             <Text style={[s.buttonText, { color: mint }]}>{label}</Text>
           </Pressable>
-          <Text style={s.copy}>Only “Stop & send” shares audio with Sarvam.</Text>
+          <Text style={s.copy}>Audio is sent only if you choose Use recording.</Text>
         </>
       ) : state === 'recording' ? (
         <>
-          <Text style={s.copy}>Listening… 25s max · Send to Sarvam</Text>
           <View style={s.row}>
-            <Button title="Stop & send" onPress={() => stop(true)} />
-            <Button title="Discard" onPress={() => stop(false)} />
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: danger }} />
+            <Text accessibilityLiveRegion="polite" aria-live="polite" style={s.buttonText}>
+              Recording
+            </Text>
+            <Text style={[s.copy, { fontVariant: ['tabular-nums'] }]}>
+              0:{String(seconds).padStart(2, '0')} / 0:25
+            </Text>
+          </View>
+          <Text style={s.copy}>Use recording stops and sends the audio for transcription.</Text>
+          <View style={[s.row, { flexWrap: 'wrap' }]}>
+            <Button active title="Use recording" onPress={() => stop(true)} />
+            <Button title="Discard recording" onPress={() => stop(false)} />
           </View>
         </>
       ) : (

@@ -46,6 +46,8 @@ export function nearby(lat: number, lon: number, accuracy = 0) {
   );
 }
 export type SessionInfo = {
+  durationSeconds?: number;
+  exerciseNotes?: { lift: string; note: string }[];
   name?: string;
   place?: string;
   comment?: string;
@@ -62,7 +64,7 @@ export type Entry = SessionRecord & {
   note?: string;
   setNumber?: number;
 };
-export type Run = SessionRecord & { date: string; minutes: number; km: number; effort: number };
+export type Run = SessionRecord & { date: string; minutes: number; km: number; effort?: number };
 export const appearances = ['System', 'Light', 'Dark'] as const;
 export type Profile = {
   syncCursor?: number;

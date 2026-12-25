@@ -3,13 +3,16 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { AppState, Image, Platform, Text, View } from 'react-native';
 import { Roster } from './Gym';
+import { circleBase } from './backend';
+import { PartnerPairing } from './PartnerPairing';
 import {
   initial,
   intents,
   LiveSession,
   publicCard,
   VisitError,
-  zoneName,
+  zone,
+  type Partner,
   type Member,
 } from './LiveGymSession';
 import type { Profile } from './session';
@@ -40,9 +43,16 @@ async function locate(first: boolean, stopped: () => boolean) {
   };
 }
 
-type Props = { p: Profile; token?: () => Promise<string>; onDemo: () => void };
+type Props = {
+  p: Profile;
+  token?: () => Promise<string>;
+  onDemo: () => void;
+  onPartnersChanged?: () => void;
+  partners?: Partner[];
+  blocked?: string[];
+};
 
-export function LiveGym({ p, token, onDemo }: Props) {
+export function LiveGym({ p, token, onDemo, onPartnersChanged, partners, blocked = [] }: Props) {
   const { s } = useTheme();
   const session = useRef<LiveSession | null>(null);
   const [phase, setPhase] = useState<'off' | 'live' | 'leaving'>('off');
@@ -50,7 +60,7 @@ export function LiveGym({ p, token, onDemo }: Props) {
   const [selected, select] = useState('');
   const [message, setMessage] = useState('');
   const { visit, intent, visible, saving } = snapshot;
-  const member = visit?.members.find((m) => m.id === selected);
+  const member = visit?.members.find((m) => m.id === selected && !blocked.includes(m.id));
   const card = publicCard(p);
   const supported = token && (Platform.OS === 'android' || Platform.OS === 'ios');
 
@@ -121,7 +131,9 @@ export function LiveGym({ p, token, onDemo }: Props) {
           member={member}
           run={async (action) => {
             if (!session.current) throw new VisitError('Visit ended.');
-            return session.current.member(action, member.id);
+            const result = await session.current.member(action, member.id);
+            if (action === 'block') onPartnersChanged?.();
+            return result;
           }}
         />
       </>
@@ -129,11 +141,17 @@ export function LiveGym({ p, token, onDemo }: Props) {
 
   return (
     <>
-      <Text style={s.title}>Here now</Text>
+      <Text accessibilityRole="header" style={s.title}>
+        Here now
+      </Text>
       {phase === 'off' && <Button title="Explore demo gym" onPress={onDemo} />}
       <View style={{ gap: 4 }}>
-        <Text style={s.name}>{zoneName} · 100 m</Text>
-        <Text style={s.copy}>Residential complex, not a verified gym.</Text>
+        <Text style={s.name}>
+          {zone.name} · {zone.radius} m
+        </Text>
+        {zone.id === 'hill-ridge-test' && (
+          <Text style={s.copy}>Residential complex, not a verified gym.</Text>
+        )}
       </View>
       {phase === 'off' ? (
         <>
@@ -199,7 +217,17 @@ export function LiveGym({ p, token, onDemo }: Props) {
             </View>
           )}
           {visit?.state === 'inside' && (
-            <Roster members={visit.members} onSelect={(m) => select(m.id)} />
+            <>
+              {visible && !saving && token && circleBase && onPartnersChanged && (
+                <PartnerPairing token={token} onConnected={onPartnersChanged} />
+              )}
+              <Roster
+                members={visit.members}
+                hidden={blocked}
+                partners={visible && !saving ? partners : undefined}
+                onSelect={(m) => select(m.id)}
+              />
+            </>
           )}
         </>
       )}
@@ -268,7 +296,9 @@ function Details({
             return (
               <Text key={key} style={s.copy}>
                 {key === 'today' ? 'Today' : 'Regular'} ·{' '}
-                {fit ? `${fit.score}/100 ${fit.reason}` : 'Unavailable'}
+                {fit
+                  ? `${fit.score === undefined ? '' : `${fit.score}/100 `}${fit.reason}`
+                  : 'Unavailable'}
               </Text>
             );
           })}

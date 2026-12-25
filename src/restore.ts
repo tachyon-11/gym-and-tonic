@@ -35,6 +35,15 @@ export function addWorkout(snapshot: Snapshot, id: string, raw: string) {
   const title = w.plan && record(w.plan).name;
   const meta = record(w.details ?? {});
   const details = {
+    durationSeconds: positive(meta.durationSeconds) && Number.isSafeInteger(meta.durationSeconds)
+      ? meta.durationSeconds : undefined,
+    exerciseNotes: Array.isArray(meta.exerciseNotes)
+      ? meta.exerciseNotes.flatMap((item: unknown) => {
+          if (!item || typeof item !== 'object' || !('lift' in item) || !('note' in item) ||
+              typeof item.lift !== 'string' || typeof item.note !== 'string') return [];
+          return [{ lift: item.lift, note: item.note }];
+        })
+      : undefined,
     name: typeof meta.name === 'string' ? meta.name : typeof title === 'string' ? title : 'Workout',
     place: typeof meta.place === 'string' ? meta.place : undefined,
     comment: typeof meta.comment === 'string' ? meta.comment : undefined,
@@ -80,7 +89,7 @@ export function addWorkout(snapshot: Snapshot, id: string, raw: string) {
         details,
         km: meters / 1000,
         minutes: seconds / 60,
-        effort: effort ?? 6,
+        effort,
         restored: true,
       });
     }
