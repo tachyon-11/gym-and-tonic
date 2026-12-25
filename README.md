@@ -29,6 +29,11 @@ Never commit the config, local environment or signing files. Run `npm ci`,
 `npx expo prebuild -p android` and build the generated Android project.
 The web and iOS previews do not use Android sign-in.
 
+For an Expo preview APK, configure the `preview` environment with
+`GOOGLE_SERVICES_JSON` (file, secret) and `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`
+(string, plaintext). Register the Expo signing certificate SHA-1 in Firebase.
+Run `npx eas-cli@latest build --platform android --profile preview`.
+
 Test on a **second phone** first. Google sign-in loads the same Firestore
 head and numbered changes automatically. On launch and foreground resume,
 fetch the head and each missing revision. New completed workouts queue

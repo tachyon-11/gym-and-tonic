@@ -29,6 +29,12 @@
       "@react-native-firebase/app",
       "@react-native-firebase/auth",
       "@react-native-google-signin/google-signin"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "54c5ade2-199a-42b3-ae29-f7bb65ec675a"
+      }
+    },
+    "owner": "tachyon-11"
   }
 }
