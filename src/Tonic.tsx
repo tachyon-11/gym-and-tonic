@@ -1,4 +1,10 @@
-import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
+import {
+  AudioModule,
+  createAudioPlayer,
+  RecordingPresets,
+  setAudioModeAsync,
+  useAudioRecorder,
+} from 'expo-audio';
 import { File } from 'expo-file-system';
 import * as Speech from 'expo-speech';
 import { Feather } from '@expo/vector-icons';
@@ -7,26 +13,84 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { detectWorkout, type Workout } from './session';
 import { Button, mint } from './ui';
 
-export const canSpeak = Platform.OS !== 'web' || typeof speechSynthesis !== 'undefined';
+const canSpeak = Platform.OS !== 'web' || typeof speechSynthesis !== 'undefined';
 
 export async function tonicRequest(
-  path: 'voice' | 'chat' | 'target' | 'coach',
+  path: 'voice' | 'question' | 'speak' | 'chat' | 'target' | 'coach',
   body: BodyInit,
   type = 'application/json',
+  signal?: AbortSignal,
 ) {
   const headers: Record<string, string> = { 'Content-Type': type };
   if (Platform.OS !== 'web') headers['X-Tonic-Client'] = 'expo';
-  const response = await fetch(`http://127.0.0.1:8787/${path}`, { method: 'POST', headers, body });
+  const response = await fetch(`http://127.0.0.1:8787/${path}`, {
+    method: 'POST',
+    headers,
+    body,
+    signal,
+  });
   if (!response.ok) throw new Error(`Sarvam ${path} failed (${response.status}).`);
   return response.json();
 }
 
+export function useSpokenReply(text: string, notify: (message: string) => void) {
+  useEffect(() => {
+    if (!text) return;
+    const request = new AbortController();
+    let stop = () => {};
+    function fallback() {
+      if (request.signal.aborted) return;
+      request.abort();
+      stop();
+      const unavailable = () => notify('Playback unavailable. Read the reply above.');
+      if (!canSpeak) return unavailable();
+      notify('Bulbul unavailable. Using device voice.');
+      stop = () => void Speech.stop();
+      Speech.speak(text, {
+        language: /[\u0900-\u097f]/.test(text) ? 'hi-IN' : 'en-IN',
+        onError: unavailable,
+      });
+    }
+    async function play() {
+      const { audio } = await tonicRequest(
+        'speak',
+        JSON.stringify({ text }),
+        'application/json',
+        request.signal,
+      );
+      if (request.signal.aborted) return;
+      if (typeof audio !== 'string' || !audio) return fallback();
+      const uri = `data:audio/mpeg;base64,${audio}`;
+      if (Platform.OS === 'web') {
+        const player = new Audio(uri);
+        stop = () => player.pause();
+        player.onerror = fallback;
+        await player.play();
+      } else {
+        const player = createAudioPlayer(uri);
+        stop = () => player.remove();
+        player.addListener('playbackStatusUpdate', (status) => {
+          if (status.error) fallback();
+        });
+        player.play();
+      }
+    }
+    void play().catch(fallback);
+    return () => {
+      request.abort();
+      stop();
+    };
+  }, [text, notify]);
+}
+
 export function Microphone({
   onText,
+  onQuestionStart,
   label = 'Record',
   children,
 }: {
   onText: (text: string) => void;
+  onQuestionStart?: () => void;
   label?: string;
   children?: React.ReactNode;
 }) {
@@ -35,6 +99,7 @@ export function Microphone({
   const [error, setError] = useState('');
 
   async function start() {
+    onQuestionStart?.();
     setError('');
     setState('starting');
     try {
@@ -63,7 +128,7 @@ export function Microphone({
             ? await (await fetch(recorder.uri)).blob()
             : await new File(recorder.uri).arrayBuffer();
         const { transcript } = await tonicRequest(
-          'voice',
+          onQuestionStart ? 'question' : 'voice',
           clip,
           clip instanceof ArrayBuffer ? 'audio/mp4' : clip.type,
         );
@@ -82,7 +147,7 @@ export function Microphone({
         setState('idle');
       }
     },
-    [recorder, onText],
+    [recorder, onText, onQuestionStart],
   );
 
   const expire = useEffectEvent(

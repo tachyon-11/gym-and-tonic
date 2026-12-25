@@ -1,6 +1,5 @@
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import * as Speech from 'expo-speech';
-import { canSpeak, Microphone, tonicRequest } from './Tonic';
+import { type ComponentRef, useRef, useState } from 'react';
+import { Microphone, tonicRequest, useSpokenReply } from './Tonic';
 import { exercises, mergeSets, parseSets, parseWorkout, validSet, type SetRow } from './sets';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -442,12 +441,8 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
   const [error, setError] = useState('');
   const [speak, setSpeak] = useState(true);
   const thread = useRef<ComponentRef<typeof ScrollView>>(null);
-  useEffect(
-    () => () => {
-      if (coach && canSpeak) void Speech.stop();
-    },
-    [coach],
-  );
+  const [spokenReply, setSpokenReply] = useState('');
+  useSpokenReply(spokenReply, setError);
   async function send() {
     const conversation = [...messages, { role: 'user', text: text.trim() }];
     if (!coach) {
@@ -455,6 +450,7 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
       setText('');
       return;
     }
+    setSpokenReply('');
     setBusy(true);
     setError('');
     try {
@@ -470,10 +466,7 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
       if (typeof reply !== 'string' || !reply.trim()) throw new Error('Empty reply. Please retry.');
       setMessages([...conversation, { role: 'coach', text: reply }]);
       setText('');
-      if (speak && canSpeak)
-        Speech.speak(reply, {
-          onError: () => setError('Playback unavailable. Read the reply above.'),
-        });
+      if (speak) setSpokenReply(reply);
     } catch (e) {
       setError(
         e instanceof TypeError
@@ -491,15 +484,15 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
       <View style={{ gap: 10 }}>
         <View style={s.row}>
           <Feather name="volume-2" size={17} color={mint} />
-          <Text style={[s.copy, s.fill]}>{canSpeak ? 'Spoken replies' : 'Speech unavailable'}</Text>
+          <Text style={[s.copy, s.fill]}>Spoken replies</Text>
           <Switch
             accessibilityLabel="Spoken replies"
-            disabled={busy || !canSpeak}
-            value={speak && canSpeak}
+            disabled={busy}
+            value={speak}
             trackColor={{ true: mint, false: '#41515e' }}
             thumbColor="#fff"
             onValueChange={(enabled) => {
-              if (!enabled) void Speech.stop();
+              if (!enabled) setSpokenReply('');
               setSpeak(enabled);
             }}
           />
@@ -552,7 +545,11 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
         {busy ? (
           <Text style={s.copy}>{text}</Text>
         ) : (
-          <Microphone label="Speak to Tonic" onText={setText}>
+          <Microphone
+            label="Speak to Tonic"
+            onText={setText}
+            onQuestionStart={() => setSpokenReply('')}
+          >
             <TextInput
               accessibilityLabel="Ask Tonic"
               value={text}

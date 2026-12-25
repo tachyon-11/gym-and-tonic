@@ -99,8 +99,10 @@ to reach the laptop's local voice server. Do not expose the server publicly.
 The proxy uses `saaras:v4` in translate mode for English transcripts and
 `sarvam-105b-conversations` for chat, plan suggestions and weekly targets.
 Ask coach → Speak to Tonic transcribes a question; Send to coach includes
-recent conversation, goal tags, split and active exercises. Spoken replies
-use device speech synthesis. Recordings are limited to 25 seconds and only
+recent conversation, goal tags, split and active exercises. Coach questions
+use Saaras transcription to preserve Hindi. With spoken replies on, the reply
+text goes to `bulbul:v4-flash` for Hindi or English playback, falling back to
+device speech if unavailable. Recordings are limited to 25 seconds and only
 sent on Stop & send. Routines → Split & training preferences → Suggest tags & plan (web)
 sends fitness fields and feedback for reviewable suggestions. Only accepted,
 saved tags affect matching. Partners → Talk to Tonic → Stop &

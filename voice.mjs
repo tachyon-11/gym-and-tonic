@@ -20,16 +20,18 @@ choice briefly using the goal and recent evidence. Return only JSON:
 const prompts = {
   '/target': targetPrompt,
   '/chat':
-    'You are Tonic, a gym coach. Answer the latest question in the supplied conversation in 2-4 short sentences suitable for spoken playback. Use the supplied routine when relevant. No markdown. Avoid maximal efforts. For pain or injury advise stopping and consulting a clinician, not diagnosis or treatment.',
+    'You are Tonic, a gym coach. Answer the latest question in the supplied conversation in 2-4 short sentences suitable for spoken playback. Reply in Hindi using Devanagari for Hindi or Hinglish questions, otherwise in English, unless the user requests the other language. Use the supplied routine when relevant. No markdown. Avoid maximal efforts. For pain or injury advise stopping and consulting a clinician, not diagnosis or treatment.',
   '/coach': `Return only JSON {"goals":["tag"],"plan":"text"}. Map the user's intent to allowed goal tags for partner matching. Revise their training plan based on feedback, split, days, available equipment, experience and lifts. Keep it short with sets, reps and moderate effort. No max attempts. For injury or pain avoid affected movements, advise stopping and consulting a clinician; no diagnosis or rehab.`,
 };
 
 createServer(async (req, res) => {
   const prompt = Object.hasOwn(prompts, req.url) ? prompts[req.url] : undefined;
+  const speak = req.url === '/speak';
+  const recording = req.url === '/voice' || req.url === '/question';
   const native = !req.headers.origin && req.headers['x-tonic-client'] === 'expo';
   if (
     (!native && req.headers.origin !== 'http://localhost:8081') ||
-    (!prompt && req.url !== '/voice')
+    (!prompt && !speak && !recording)
   ) {
     return res.writeHead(403).end();
   }
@@ -38,7 +40,7 @@ createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return res.writeHead(204).end();
   if (
     req.method !== 'POST' ||
-    !req.headers['content-type']?.startsWith(prompt ? 'application/json' : 'audio/')
+    !req.headers['content-type']?.startsWith(recording ? 'audio/' : 'application/json')
   ) {
     return res.writeHead(415).end();
   }
@@ -47,8 +49,36 @@ createServer(async (req, res) => {
     let size = 0;
     for await (const chunk of req) {
       size += chunk.length;
-      if (size > (prompt ? 16000 : 4_000_000)) return res.writeHead(413).end();
+      if (size > (recording ? 4_000_000 : 16000)) return res.writeHead(413).end();
       chunks.push(chunk);
+    }
+    if (speak) {
+      const raw = Buffer.concat(chunks).toString();
+      const text = JSON.parse(raw)?.text;
+      if (typeof text !== 'string' || !text.trim() || text.length > 2500)
+        return res.writeHead(400).end();
+      const result = await fetch('https://api.sarvam.ai/text-to-speech', {
+        method: 'POST',
+        signal: AbortSignal.timeout(15000),
+        headers: { 'api-subscription-key': key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'bulbul:v4-flash',
+          text,
+          language_code: /[\u0900-\u097f]/.test(text) ? 'hi-IN' : 'en-IN',
+          output_audio_codec: 'mp3',
+        }),
+      });
+      if (!result.ok) return res.writeHead(result.status).end();
+      const { audios } = await result.json();
+      if (
+        !Array.isArray(audios) ||
+        !audios.length ||
+        !audios.every((a) => typeof a === 'string' && a.length)
+      )
+        throw new Error('Bulbul returned no audio.');
+      return res
+        .writeHead(200, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify({ audio: audios.join('') }));
     }
     if (prompt) {
       const result = await fetch('https://api.sarvam.ai/v1/chat/completions', {
@@ -79,7 +109,7 @@ createServer(async (req, res) => {
       type === 'audio/mp4' ? 'voice.mp4' : 'voice.webm',
     );
     body.append('model', 'saaras:v4');
-    body.append('mode', 'translate');
+    body.append('mode', req.url === '/question' ? 'transcribe' : 'translate');
     const result = await fetch('https://api.sarvam.ai/speech-to-text', {
       method: 'POST',
       headers: { 'api-subscription-key': key },
