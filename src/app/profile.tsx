@@ -1,0 +1,203 @@
+import { useState } from 'react';
+import { Image, Pressable, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { best, classify, goals, lifts, tags } from '../session';
+import { Button, Choices, Field, mint, s, toggle } from '../ui';
+import { usePreview } from '../preview';
+
+export default function ProfileScreen() {
+  const { p, update, open } = usePreview();
+  const [all, setAll] = useState(false);
+  const [section, setSection] = useState('');
+  const [error, setError] = useState('');
+  const [photoBusy, setPhotoBusy] = useState(false);
+  async function photo() {
+    setError('');
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+      });
+      if (result.canceled) return;
+      setPhotoBusy(true);
+      const { uri, width, height } = result.assets[0];
+      const size = Math.min(width, height);
+      const image = await ImageManipulator.manipulate(uri)
+        .crop({
+          originX: Math.floor((width - size) / 2),
+          originY: Math.floor((height - size) / 2),
+          width: size,
+          height: size,
+        })
+        .resize({ width: 256, height: 256 })
+        .renderAsync();
+      const output = await image.saveAsync({
+        format: SaveFormat.JPEG,
+        compress: 0.8,
+        base64: true,
+      });
+      if (!output.base64) throw new Error('No image data');
+      update({ photo: `data:image/jpeg;base64,${output.base64}` });
+    } catch {
+      setError('Could not load this photo. Try a JPEG or PNG.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+  const sections = [
+    { title: 'Personal details', summary: 'Name, private contacts & experience', icon: 'user' },
+    {
+      title: 'Goals',
+      summary: p.goals.map((g) => goals[g]?.badge ?? g).join('  ·  ') || 'Add your goals',
+      icon: 'target',
+    },
+  ] as const;
+  return (
+    <>
+      {!!error && <Text style={s.error}>{error}</Text>}
+      <View style={s.row}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Choose profile photo"
+          onPress={photo}
+          disabled={photoBusy}
+        >
+          {p.photo ? (
+            <Image source={{ uri: p.photo }} style={s.avatar} />
+          ) : (
+            <View style={s.avatar}>
+              <Text style={[s.title, { color: mint }]}>
+                {p.name.trim()[0]?.toUpperCase() || '?'}
+              </Text>
+            </View>
+          )}
+          <View
+            style={{
+              position: 'absolute',
+              right: 0,
+              bottom: 0,
+              backgroundColor: mint,
+              padding: 5,
+              borderRadius: 15,
+            }}
+          >
+            <Feather name="camera" size={14} color="black" />
+          </View>
+        </Pressable>
+        <View style={s.fill}>
+          <Text style={s.title}>{p.name || 'Your name'}</Text>
+          <Text style={s.copy}>
+            {p.experience} · {p.time}
+          </Text>
+          <Text style={s.copy}>Only your name is public</Text>
+        </View>
+      </View>
+      <View style={s.card}>
+        <View style={s.row}>
+          <Text style={[s.label, s.fill]}>PERSONAL RECORDS / KG</Text>
+          <Button title="Edit" onPress={() => open('Edit records')} />
+        </View>
+        <View style={s.row}>
+          {lifts.map((l) => (
+            <View key={l} style={s.fill}>
+              <Text style={[s.title, { color: mint }]}>{best(p.history, l) || '—'}</Text>
+              <Text style={s.copy}>{l}</Text>
+            </View>
+          ))}
+        </View>
+        {p.history.some((e) => e.date === 'Demo') && (
+          <Text style={s.copy}>Includes sample lifts. Manage logged sets in Progress.</Text>
+        )}
+      </View>
+      {sections.map(({ title, summary, icon }, i) => (
+        <View key={title} style={s.card}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={title}
+            accessibilityState={{ expanded: section === title }}
+            style={s.row}
+            onPress={() => setSection(section === title ? '' : title)}
+          >
+            <Feather name={icon} size={21} color={mint} />
+            <View style={s.fill}>
+              <Text style={s.name}>{title}</Text>
+              {section !== title && <Text style={s.copy}>{summary}</Text>}
+            </View>
+            <Feather
+              name={section === title ? 'chevron-up' : 'chevron-down'}
+              size={19}
+              color="#b6c4cc"
+            />
+          </Pressable>
+          {section === title &&
+            (i === 0 ? (
+              <>
+                <Field
+                  label="Public name"
+                  value={p.name}
+                  onChangeText={(name) => update({ name })}
+                />
+                <Text style={s.copy}>
+                  Optional contacts are stored locally, unencrypted. Use sample data on shared
+                  devices.
+                </Text>
+                <Field
+                  label="Private email"
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  value={p.email}
+                  onChangeText={(email) => update({ email })}
+                />
+                <Field
+                  label="Private phone"
+                  keyboardType="phone-pad"
+                  value={p.phone}
+                  onChangeText={(phone) => update({ phone })}
+                />
+                <Choices
+                  items={['Beginner', 'Intermediate', 'Advanced']}
+                  selected={[p.experience]}
+                  pick={(experience) => update({ experience })}
+                />
+                {!!p.photo && <Button title="Remove photo" onPress={() => update({ photo: '' })} />}
+              </>
+            ) : (
+              <>
+                <Field
+                  label="What are you training for?"
+                  value={p.goal}
+                  multiline
+                  onChangeText={(goal) => {
+                    setAll(false);
+                    update({ goal, goals: classify(goal) });
+                  }}
+                />
+                <Text style={s.copy}>
+                  {p.goals.length
+                    ? 'Your tags · tap to remove'
+                    : 'No tags yet. Try “build muscle” or choose a tag.'}
+                </Text>
+                <View style={s.wrap}>
+                  {(all ? tags : p.goals).map((tag) => (
+                    <Button
+                      key={tag}
+                      title={goals[tag]?.badge ?? tag}
+                      active={p.goals.includes(tag)}
+                      onPress={() => update({ goals: toggle(p.goals, tag) })}
+                    />
+                  ))}
+                </View>
+                <Button
+                  title={all ? 'Show selected' : 'Browse tags'}
+                  onPress={() => setAll(!all)}
+                />
+              </>
+            ))}
+        </View>
+      ))}
+    </>
+  );
+}

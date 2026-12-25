@@ -1,0 +1,132 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { classify, detectWorkout, matches, nearby, sample, best } from '../src/session.ts';
+import { mergeSets, parseSets, parseWorkout } from '../src/sets.ts';
+
+test('numbered voice comments update only the intended set and preserve omitted weights', () => {
+  const moves = ['Bench', 'Incline bench'];
+  const result = parseWorkout('I did incline bench first set 10 reps feeling good', moves);
+  assert.deepEqual(result, {
+    'Incline bench': [{ position: 1, reps: '10', kg: '', note: 'feeling good' }],
+  });
+  const rows = mergeSets([], result['Incline bench']);
+  const second = parseWorkout(
+    'Incline bench second set 8 reps at 25 kg note rep 7 was slow',
+    moves,
+  );
+  const both = mergeSets(rows, second['Incline bench']);
+  assert.deepEqual(both[0], rows[0]);
+  assert.deepEqual(both[1], { kg: '25', reps: '8', note: 'rep 7 was slow' });
+  assert.equal(mergeSets(both, parseSets('second set 9 reps felt better'))[1].kg, '25');
+});
+
+test('multiple spoken set notes stay separate', () => {
+  const result = parseWorkout('Bench first set 10 reps feeling good, second set 8 reps felt hard', [
+    'Bench',
+  ]);
+  assert.deepEqual(
+    result.Bench.map((s) => s.note),
+    ['feeling good', 'felt hard'],
+  );
+});
+
+test('workout dictation routes several lifts and rejects partial or unnamed results', () => {
+  const moves = ['Bench', 'Squat'];
+  assert.deepEqual(
+    parseWorkout(
+      'I did bench press 2 sets of 8 at 25kg, then squats 10 at 40kg. Bench 6 at 30kg',
+      moves,
+    ),
+    {
+      Bench: [
+        { kg: '25', reps: '8' },
+        { kg: '25', reps: '8' },
+        { kg: '30', reps: '6' },
+      ],
+      Squat: [{ kg: '40', reps: '10' }],
+    },
+  );
+  assert.equal(parseWorkout('Bench 8 at 25kg then squats 3 sets', moves), undefined);
+  assert.equal(parseWorkout('3 sets of 8 at 25kg', moves), undefined);
+});
+import { weeklyStats } from '../src/stats.ts';
+
+test('progress counts distinct training days, volume, custom moves and Monday boundaries', () => {
+  const day = new Date(2026, 11, 21, 9);
+  const entry = { lift: 'Bench', kg: 25, reps: 10, date: day.toISOString() };
+  const stats = weeklyStats(
+    [
+      entry,
+      { ...entry, lift: 'Custom' },
+      { ...entry, date: new Date(2026, 11, 20, 22).toISOString() },
+      ...sample.history,
+    ],
+    1,
+    day,
+  );
+  assert.equal(stats.buckets[0].days.size, 1);
+  assert.equal(stats.volume, 500);
+  assert.equal(stats.distribution[0], 1);
+  assert.equal(stats.unassigned, 1);
+});
+
+test('dictation keeps rep order and expands a repeated rep count', () => {
+  assert.deepEqual(
+    parseSets('I did 3 sets 10, 9, 12 with 25 kg.'),
+    ['10', '9', '12'].map((reps) => ({ kg: '25', reps })),
+  );
+  assert.deepEqual(
+    parseSets('Three sets of eight reps at twenty-five kilograms'),
+    Array(3).fill({ kg: '25', reps: '8' }),
+  );
+  assert.deepEqual(parseSets('22.5 kg for ten and nine reps'), [
+    { kg: '22.5', reps: '10' },
+    { kg: '22.5', reps: '9' },
+  ]);
+});
+test('unclear weights, missing or inconsistent reps never overwrite sets', () => {
+  for (const phrase of [
+    '3 sets 10 9 with 25kg',
+    '3 sets with 25kg',
+    '8 at 25kg and 10 at 20kg',
+    '10 reps',
+    '10 at -25kg',
+    '0 sets 8 with 25kg',
+  ])
+    assert.equal(parseSets(phrase), undefined);
+});
+
+test('goals, schedule and PRs outrank just sharing a session; contacts stay private', () => {
+  assert.equal(matches(sample, 'Legs', 0)[0].name, 'Arjun S.');
+  const swimmer = {
+    ...sample,
+    goals: classify('hybrid athlete, swimming'),
+    time: 'Morning',
+    days: ['Wed'],
+    split: 'Upper / Lower',
+    email: 'private',
+    history: [],
+  };
+  const result = matches(swimmer, 'Push', 0);
+  assert.equal(result[0].name, 'Mira K.');
+  assert.deepEqual(Object.keys(result[0]).sort(), ['name', 'score', 'why']);
+  assert.equal(matches(sample, 'Push', 1).length, 1);
+  assert.equal(nearby(12.9784, 77.6408).name, 'Indiranagar');
+  assert.equal(nearby(12.981, 77.6408), undefined);
+});
+
+test('a lighter set does not replace a PR and sports stay distinct', () => {
+  assert.equal(best([...sample.history, { lift: 'Bench', kg: 35 }], 'Bench'), 60);
+  assert.deepEqual(classify('get jacked for football and cricket'), [
+    'Build muscle',
+    'Football',
+    'Cricket',
+  ]);
+});
+
+test('recognises Hinglish workout cues without guessing ambiguous days', () => {
+  assert.equal(detectWorkout('Aaj chest hai'), 'Push');
+  assert.equal(detectWorkout('Back day'), 'Pull');
+  assert.equal(detectWorkout('chest and legs'), undefined);
+  assert.equal(detectWorkout('spot chahiye'), undefined);
+});

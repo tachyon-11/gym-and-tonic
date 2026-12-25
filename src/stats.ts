@@ -1,0 +1,68 @@
+import type { Entry, Run } from './session';
+import { exerciseCatalog } from './sets.ts';
+
+export const muscles = ['Chest', 'Shoulders', 'Arms', 'Core', 'Legs', 'Back'];
+export function weeklyBuckets(history: Entry[], weeks: number, today: Date, runs: Run[] = []) {
+  const start = new Date(today);
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7) - 7 * (weeks - 1));
+  const buckets = Array.from({ length: weeks }, (_, index) => {
+    const end = new Date(start);
+    end.setDate(start.getDate() + 7 * (index + 1));
+    return { end, days: new Set<string>(), sets: [] as Entry[], runs: [] as Run[] };
+  });
+  for (const entry of [...history, ...runs]) {
+    const date = new Date(entry.date);
+    if (!(date >= start && date <= today)) continue;
+    const bucket = buckets.find((b) => date < b.end);
+    if (!bucket) continue;
+    bucket.days.add(date.toDateString());
+    if ('lift' in entry) bucket.sets.push(entry);
+    else bucket.runs.push(entry);
+  }
+  return buckets;
+}
+
+export function weeklyStats(history: Entry[], weeks: number, today = new Date()) {
+  const buckets = weeklyBuckets(history, weeks, today);
+  const sets = buckets.flatMap((bucket) => bucket.sets);
+  const distribution = muscles.map(
+    (part) => sets.filter((e) => exerciseCatalog[e.lift]?.muscle === part).length,
+  );
+  return {
+    buckets,
+    sets,
+    distribution,
+    unassigned: sets.length - distribution.reduce((sum, count) => sum + count, 0),
+    volume: sets.reduce((sum, e) => sum + (e.kg ?? 0) * e.reps, 0),
+  };
+}
+
+export function exampleHistory(now = new Date()) {
+  const data: Entry[] = [];
+  const monday = new Date(now);
+  monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+  [2, 3, 2, 4, 3, 3, 2, 4, 3, 2, 5, 3].forEach((days, i) => {
+    for (let d = 0; d < days; d++) {
+      const date = new Date(monday);
+      date.setDate(monday.getDate() + (i - 11) * 7 + Math.floor((d * 7) / days));
+      if (date > now) continue;
+      const moves = [
+        ['Bench', 'Triceps extension', 'Shoulder press'],
+        ['Squat', 'Deadlift', 'Crunch'],
+        ['Lat pulldown', 'Cable row', 'Biceps curl'],
+      ][d % 3];
+      moves.forEach((lift, j) => {
+        for (let set = 0; set < (j === 0 ? 4 : 2); set++) {
+          data.push({
+            lift,
+            kg: [40, 20, 10][j] + 2.5 * Math.floor(i / 2) + d * 5,
+            reps: 10 - set,
+            date: date.toISOString(),
+          });
+        }
+      });
+    }
+  });
+  return data;
+}

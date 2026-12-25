@@ -1,0 +1,327 @@
+import { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import Svg, { Circle, G, Line, Polygon, Polyline, Text as Label } from 'react-native-svg';
+import { usePreview } from '../preview';
+import { Progress } from '../Training';
+import { Button, Choices, mint, s, toggle } from '../ui';
+import { exampleHistory, muscles, weeklyStats } from '../stats';
+
+function Radar({ values }: { values: number[] }) {
+  const peak = Math.max(...values, 1);
+  function point(i: number, r: number) {
+    const angle = (i * Math.PI) / 3;
+    return { x: 160 + r * Math.sin(angle), y: 116 - r * Math.cos(angle) };
+  }
+  function polygon(scale: number, weighted = false) {
+    return values
+      .map((v, i) => {
+        const { x, y } = point(i, scale * (weighted ? v / peak : 1));
+        return `${x},${y}`;
+      })
+      .join(' ');
+  }
+  return (
+    <Svg width="100%" height={230} viewBox="0 0 320 232">
+      {[20, 40, 60, 80].map((r) => (
+        <Polygon key={r} points={polygon(r)} stroke="#3b4b58" fill="none" />
+      ))}
+      {muscles.map((name, i) => {
+        const edge = point(i, 80);
+        return <Line key={name} x1={160} y1={116} x2={edge.x} y2={edge.y} stroke="#3b4b58" />;
+      })}
+      <Polygon
+        points={polygon(80, true)}
+        fill={mint}
+        fillOpacity={0.2}
+        stroke={mint}
+        strokeWidth={2}
+      />
+      {muscles.map((name, i) => {
+        const label = point(i, 107);
+        return (
+          <Label
+            key={name}
+            x={label.x}
+            y={label.y + 4}
+            textAnchor="middle"
+            fontFamily="sans-serif"
+            fontWeight="600"
+            fontSize={12}
+            fill="#d1dee6"
+          >
+            {name} {values[i]}
+          </Label>
+        );
+      })}
+    </Svg>
+  );
+}
+
+type Series = { name: string; color: string; values: (number | null)[] };
+const colors = [mint, '#ffb567', '#7bcaff', '#db9aff', '#ff859f', '#e7ea70'];
+
+function Trend({ series }: { series: Series[] }) {
+  const nums = series.flatMap(({ values }) => values.filter((v) => v !== null));
+  const max = Math.max(...nums),
+    min = Math.min(...nums);
+  const weeks = series[0].values.length;
+  const compare = series.length > 1;
+  const left = compare ? 54 : 12;
+  return (
+    <Svg width="100%" height={152} viewBox="0 0 320 152">
+      {[24, 72, 120].map((y) => (
+        <G key={y}>
+          <Line x1={left} x2={312} y1={y} y2={y} stroke="#384952" strokeDasharray="4 4" />
+          {compare && (max !== min || y === 72) && (
+            <Label x={46} y={y + 4} textAnchor="end" fontSize={11} fill="#afbdc6">
+              {Number((max - ((y - 24) * (max - min)) / 96).toFixed(1))}
+            </Label>
+          )}
+        </G>
+      ))}
+      {series.map(({ name, color, values }) => {
+        const points = values.flatMap((v, i) =>
+          v === null
+            ? []
+            : [
+                {
+                  x: left + (i * (308 - left)) / (weeks - 1),
+                  y: max === min ? 72 : 120 - ((v - min) * 96) / (max - min),
+                  v,
+                },
+              ],
+        );
+        return (
+          <G key={name}>
+            {points.length > 1 && (
+              <Polyline
+                points={points.map(({ x, y }) => `${x},${y}`).join(' ')}
+                fill="none"
+                stroke={color}
+                strokeWidth={3}
+              />
+            )}
+            {points.map(({ x, y }) => (
+              <Circle key={x} cx={x} cy={y} r={4} fill={color} />
+            ))}
+            {!compare &&
+              points
+                .filter((_, i) => i === 0 || i === points.length - 1 || i === nums.indexOf(max))
+                .map(({ x, y, v }) => (
+                  <Label
+                    key={x}
+                    x={Math.max(24, Math.min(296, x))}
+                    y={y - 10}
+                    textAnchor="middle"
+                    fontSize={11}
+                    fill="white"
+                  >
+                    {Number(v.toFixed(1))}
+                  </Label>
+                ))}
+          </G>
+        );
+      })}
+      <Label x={left} y={148} fontSize={11} fill="#afbdc6">
+        {weeks - 1}w ago
+      </Label>
+      <Label x={315} y={148} textAnchor="end" fontSize={11} fill="#afbdc6">
+        This week
+      </Label>
+    </Svg>
+  );
+}
+
+export default function ProgressScreen() {
+  const { p, update } = usePreview();
+  const [weeks, setWeeks] = useState(4);
+  const [mode, setMode] = useState('Body part');
+  const [exercises, setExercises] = useState(['Bench']);
+  const [expanded, setExpanded] = useState(false);
+  const [metric, setMetric] = useState('Top weight');
+  const [logging, setLogging] = useState(false);
+  const [examples] = useState(exampleHistory);
+  const sample = !p.history.some((e) => e.date !== 'Demo');
+  const { buckets, volume, sets, distribution, unassigned } = weeklyStats(
+    sample ? examples : p.history,
+    weeks,
+  );
+  const moves = Array.from(new Set(sets.map((e) => e.lift)));
+  const available = exercises.filter((name) => moves.includes(name));
+  const chosen = available.length ? available : moves.slice(0, 1);
+  const series = chosen.map((name, index) => ({
+    name,
+    color: colors[index] ?? `hsl(${(index * 137) % 360}, 80%, 70%)`,
+    values: buckets.map((bucket) => {
+      const entries = bucket.sets.filter((e) => e.lift === name);
+      if (!entries.length) return null;
+      if (metric === 'Most reps') return Math.max(...entries.map((e) => e.reps));
+      const weighted = entries.filter((e) => e.kg !== null);
+      if (!weighted.length) return null;
+      if (metric === 'Volume') return weighted.reduce((sum, e) => sum + (e.kg ?? 0) * e.reps, 0);
+      return Math.max(...weighted.map((e) => e.kg ?? 0));
+    }),
+  }));
+  const unit = metric === 'Most reps' ? 'reps' : 'kg';
+  const activeDays = buckets.reduce((sum, b) => sum + b.days.size, 0);
+  return (
+    <>
+      <View style={s.row}>
+        <Text style={[s.title, s.fill]}>Progress</Text>
+        <Text style={[s.label, { color: mint }]}>{sample ? 'SAMPLE DATA' : 'YOUR LOG'}</Text>
+      </View>
+      <Choices
+        items={['4 weeks', '8 weeks', '12 weeks']}
+        selected={[`${weeks} weeks`]}
+        pick={(v) => setWeeks(parseInt(v, 10))}
+      />
+      <View style={s.card}>
+        <Text style={s.label}>CONSISTENCY / TRAINING DAYS</Text>
+        <View style={s.row}>
+          {[
+            [activeDays, 'Days'],
+            [sets.length, 'Sets'],
+            [Number(volume.toFixed(1)).toLocaleString(), 'Volume · kg'],
+          ].map(([n, title]) => (
+            <View key={title} style={{ flexGrow: 1 }}>
+              <Text style={s.name}>{n}</Text>
+              <Text style={s.copy}>{title}</Text>
+            </View>
+          ))}
+        </View>
+        <View style={[s.row, { alignItems: 'flex-end', gap: 5 }]}>
+          {buckets.map(({ days }, i) => (
+            <View key={i} style={[s.fill, { alignItems: 'center', gap: 5 }]}>
+              <Text style={s.copy}>{days.size}</Text>
+              <View
+                style={{
+                  width: '75%',
+                  height: Math.max(3, days.size * 15),
+                  borderRadius: 5,
+                  backgroundColor: i === weeks - 1 ? mint : '#6b9fbf',
+                }}
+              />
+            </View>
+          ))}
+        </View>
+        <View style={s.row}>
+          <Text style={[s.copy, s.fill]}>{weeks - 1}w ago</Text>
+          <Text style={s.copy}>This week</Text>
+        </View>
+      </View>
+      <Choices items={['Body part', 'Exercise']} selected={[mode]} pick={setMode} />
+      <View style={s.card}>
+        {!sets.length ? (
+          <Text style={s.copy}>
+            No dated sets in this range. Try a longer period or log a workout.
+          </Text>
+        ) : mode === 'Body part' ? (
+          <>
+            <Text style={s.label}>MUSCLE DISTRIBUTION / SETS</Text>
+            <Radar values={distribution} />
+            <Text style={s.copy}>
+              Each set counts toward one primary muscle group.
+              {unassigned ? ` ${unassigned} sets unclassified.` : ''}
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text style={s.label}>EXERCISE TREND / WEEKLY</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Choose exercises"
+              accessibilityState={{ expanded }}
+              onPress={() => setExpanded(!expanded)}
+              style={[s.button, s.row]}
+            >
+              <Feather name="layers" size={18} color={mint} />
+              <Text style={[s.buttonText, s.fill]}>
+                {chosen.length === 1 ? chosen[0] : `${chosen.length} exercises selected`}
+              </Text>
+              <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color="white" />
+            </Pressable>
+            {expanded && (
+              <View style={{ backgroundColor: '#10181e', padding: 10, borderRadius: 12 }}>
+                {moves.map((name) => {
+                  const checked = chosen.includes(name);
+                  const disabled = checked && chosen.length === 1;
+                  return (
+                    <Pressable
+                      key={name}
+                      accessibilityRole="checkbox"
+                      accessibilityLabel={name}
+                      accessibilityState={{ checked, disabled }}
+                      disabled={disabled}
+                      style={[s.row, { minHeight: 44 }]}
+                      onPress={() => setExercises(toggle(chosen, name))}
+                    >
+                      <Feather
+                        name={checked ? 'check-square' : 'square'}
+                        color={checked ? mint : '#91a4b1'}
+                        size={19}
+                      />
+                      <Text style={s.copy}>{name}</Text>
+                    </Pressable>
+                  );
+                })}
+                <Button title="Done" active onPress={() => setExpanded(false)} />
+              </View>
+            )}
+            <Choices
+              items={['Top weight', 'Volume', 'Most reps']}
+              selected={[metric]}
+              pick={setMetric}
+            />
+            {series.map(({ name, color, values }) => (
+              <View key={name} style={s.row}>
+                <View style={{ backgroundColor: color, width: 12, height: 12, borderRadius: 6 }} />
+                <Text style={[s.buttonText, s.fill]}>{name}</Text>
+                <Text style={s.copy}>
+                  {values.some((v) => v !== null)
+                    ? `${Number(
+                        values
+                          .filter((v) => v !== null)
+                          .at(-1)
+                          ?.toFixed(1),
+                      )} ${unit}`
+                    : 'No weight'}
+                </Text>
+              </View>
+            ))}
+            {series.some((line) => line.values.some((v) => v !== null)) ? (
+              <Trend series={series} />
+            ) : (
+              <Text style={s.copy}>No weights logged. Select Most reps to view your trend.</Text>
+            )}
+            <Text style={s.label}>LATEST SETS</Text>
+            {sets
+              .filter((e) => chosen.includes(e.lift))
+              .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+              .slice(0, 4)
+              .map((entry, i) => (
+                <View key={i} style={{ gap: 4 }}>
+                  <View style={s.row}>
+                    <Text style={[s.copy, s.fill]}>
+                      {chosen.length > 1 ? `${entry.lift} · ` : ''}
+                      {new Date(entry.date).toLocaleDateString()}
+                      {entry.setNumber ? ` · Set ${entry.setNumber}` : ''}
+                    </Text>
+                    <Text style={s.buttonText}>
+                      {entry.kg === null ? `${entry.reps} reps` : `${entry.kg} kg × ${entry.reps}`}
+                    </Text>
+                  </View>
+                  {!!entry.note && <Text style={[s.copy, { color: mint }]}>{entry.note}</Text>}
+                </View>
+              ))}
+          </>
+        )}
+      </View>
+      <Button
+        title={logging ? 'Hide exercise log' : 'Manage logged sets'}
+        onPress={() => setLogging(!logging)}
+      />
+      {logging && <Progress p={p} update={update} />}
+    </>
+  );
+}

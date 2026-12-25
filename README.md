@@ -1,0 +1,110 @@
+# Gym & Tonic
+
+Local Expo demo. Use Node 24, `npm ci`, then `npm start -- --localhost --port 8081`.
+Open http://localhost:8081 in the VS Code integrated browser. For an Android
+emulator, install Android Studio and platform tools, start a virtual device
+from Device Manager, and press `a` in the Expo terminal. For Expo Go on a
+phone, start Expo with `npm start -- --lan` on a trusted network instead.
+
+The four tabs are Home, Routines, Progress and Partners. Tap the avatar for
+Profile and the bell for Inbox. Recent sessions, sample insights, routine templates, record selection,
+machine identification and partner messages remain previews.
+
+## Tonic Load
+
+Home shows uncapped points for the local Monday–Sunday week, with a ring
+that fills at the target. The example week disappears with your first real
+set or run. Use Log → Run for distance, minutes and perceived session effort
+(1–10). Log or Start records optional strength session effort (default 6).
+Review, then Save changes. Load details lets you select priority muscles.
+
+This is a goal-weighted consistency score, not a physiological measurement,
+calorie estimate, readiness test or exercise prescription. Don't compare
+scores between users or chase extra points after reaching a target.
+
+- **Set** = `5 × sqrt(min(reps,20)/10) × relativeWeight^1.6 × effort/6`.
+  Relative weight compares kg to the median of your daily best loads for
+  that lift over the four preceding calendar weeks. Without weight or a
+  reference the ratio is neutral (1). Report effort for better estimates:
+  weight alone doesn't indicate closeness to failure.
+- **Run** = `minutes × effort/6 × relativeSpeed`. Speed is km/min compared
+  to median recent run speed over the same window. Both relative ratios are
+  bounded to 0.25–1.15. Pace doesn't account for terrain or conditions.
+- **One score**: named exercises in the written goal take priority. A priority
+  activity earns 1.25× credit plus up to 0.15× more for improving over the
+  personal reference. Other work earns 0.75×. Infrequent work isn't assumed
+  to be a weakness. No particular activity is required.
+- **Broad goals**: strength, muscle and calisthenics prioritize lifting (+20%);
+  leaning, running, football and swimming prioritize running (+20%). Mixed,
+  hybrid or unmatched goals are neutral. These are preferences, not claims
+  that a particular exercise guarantees body composition changes.
+- **Optional focus**: for broad goals only, selected muscles get +15%.
+- **Target**: average weekly points over up to four completed weeks, starting
+  at the first active week and including later rest weeks. With no history,
+  use 30 points per planned training day (three days if unspecified).
+  After two active completed weeks, Load details → Suggest weekly goal can
+  send weekly activity aggregates, written goal, tags, focus and planned days
+  to Sarvam. Review its suggested priority activities and target within
+  90–100% of baseline. The app applies the approved priorities to this
+  week's score, not to historical baselines. The plan expires at rollover
+  or if the underlying history or preferences change. No automatic increases.
+
+The design draws on [Google Health's weekly target](https://support.google.com/googlehealth/answer/15402655),
+[session RPE research](https://pubmed.ncbi.nlm.nih.gov/29163016/) and
+[resistance training monitoring](https://pubmed.ncbi.nlm.nih.gov/33312273/).
+Unlike a heart-rate-based TRIMP metric it uses no sensor data. The point
+scale, multipliers, caps and target range are app heuristics, not validated
+clinical thresholds.
+
+Home → Start → Upper push → floating microphone (bottom right) → Try example fills bench and
+shoulder press together without a key. Name each exercise before its sets.
+Without a name, choose a destination if there isn't exactly one exercise.
+For live input use Record workout → Stop & send.
+Use one weight per phrase, for example “three sets of eight at 22.5 kg”.
+For individual updates, say “Incline bench first set 10 reps feeling good”
+or “Incline bench second set 8 reps at 25 kg note rep 7 was slow”. Numbered
+updates keep other rows intact. Tap the comment icon to enter a note manually.
+Review or undo the fill. Start and Log sessions can add sets to
+Progress via Review in Progress → Save changes. Sets without weight count
+toward reps and training days but not volume or weight records;
+session names and places aren't saved. Template edits are temporary.
+
+Progress shows sample data until the first non-demo lift. Select 4, 8 or
+12 calendar weeks starting Monday. Volume is kg × reps; muscle distribution
+assigns each recognized exercise to one primary group. Exercise trends show
+weekly best weight, total volume or most reps. Open the exercise dropdown
+to compare multiple lifts on the same scale. Older locale-formatted dates
+may not be recognized; new sets use ISO timestamps.
+
+Edit the profile and save before finding partners. Clear the seeded lifts
+under Progress → Manage logged sets before logging your own. Progress bars show the last
+six sets per exercise. Storage is local and unencrypted; use fictional data.
+No login, public directory, location history or cross-device messages.
+
+GPS is opt-in and checks two illustrative Bengaluru pins within 150 m once.
+Manual selection works anywhere. Match scores use best load similarity for
+bench/squat/deadlift (30), shared goals (25), usual days (15), time (10),
+split (10), experience (5) and today's session (5). Missing lifts, goals and
+days are omitted from the denominator. Scores are heuristics, not probabilities.
+Invites and mutual acceptance use sample members.
+
+## Optional Sarvam features
+
+Create a key in [Indus](https://indus.sarvam.ai/key-management).
+Put `SARVAM_API_KEY=your_key` in `.env.local` at the project root (never commit
+it or use an `EXPO_PUBLIC_` prefix), then start or restart
+`npm run voice` in another terminal. Use http://localhost:8081 on web. For
+Android Expo Go on a trusted USB-connected device, run `adb reverse tcp:8787 tcp:8787`
+to reach the laptop's local voice server. Do not expose the server publicly.
+The proxy uses `saaras:v4` in translate mode for English transcripts and
+`sarvam-105b-conversations` for chat, plan suggestions and weekly targets.
+Ask coach → Speak to Tonic transcribes a question; Send to coach includes
+recent conversation, goal tags, split and active exercises. Spoken replies
+use device speech synthesis. Recordings are limited to 25 seconds and only
+sent on Stop & send. Routines → Split & training preferences → Suggest tags & plan (web)
+sends fitness fields and feedback for reviewable suggestions. Only accepted,
+saved tags affect matching. Partners → Talk to Tonic → Stop &
+send transcribes a recording. Neither action sends contact fields or photos.
+Typed goal and workout shortcuts work offline using keyword rules.
+
+Run `npm test`, `npm run lint` and `npm run build` for checks and Android export.
