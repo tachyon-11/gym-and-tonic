@@ -3,6 +3,7 @@ import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { AppState, Image, Pressable, Text, View } from 'react-native';
 import { Roster } from './Gym';
+import { Miniature } from './Brand';
 import { circleBase } from './backend';
 import { circleMobile, locateCircle } from './circleLocation';
 import { nearbyRadius, nearbyVenues, pilotVenues, type Zone } from './circleVenues';
@@ -53,7 +54,7 @@ export function LiveGym({
   const member = visit?.members.find((m) => m.id === selected && !blocked.includes(m.id));
   const card = publicCard(p);
   const supported = token && circleMobile;
-  const showLegacy = !onNearbyPreview || (supported && !circleBase);
+  const showLegacy = !onNearbyPreview || (supported && !venue && !anywhere);
   const preview = !!onNearbyPreview && !circleMobile;
   const locationFix = preview ? pilotVenues[0] : location;
   const places = locationFix && nearbyVenues(locationFix, circleZones.filter((place) => place.id !== 'hill-ridge-test'));
@@ -172,9 +173,8 @@ export function LiveGym({
 
   return (
     <>
-      {!workoutNearby && (showLegacy || venue || anywhere) && (
-        <Text accessibilityRole="header" style={s.title}>{t(anywhere ? 'Nearby people' : 'Here now')}</Text>
-      )}
+      {!workoutNearby && <Miniature scene="Around" />}
+      {!workoutNearby && anywhere && <Text style={s.name}>{t('Nearby people')}</Text>}
       {phase === 'off' && !venue && !anywhere && (
         <>
           {onDemo && <Button title="Explore demo gym" active={!supported} onPress={onDemo} />}

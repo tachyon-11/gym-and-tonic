@@ -63,9 +63,6 @@ export default function ProfileScreen() {
   ] as const;
   return (
     <>
-      <Text accessibilityRole="header" style={s.title}>
-        {t('Profile')}
-      </Text>
       {!!error && <Text accessibilityRole="alert" style={s.error}>{t(error)}</Text>}
       <View style={s.row}>
         <Pressable

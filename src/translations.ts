@@ -2,6 +2,10 @@ import type { Language } from './languages';
 
 // Hindi, Kannada, Telugu, Marathi. Keys are English display copy, never stored values.
 const copy: Record<string, readonly [string, string, string, string]> = {
+  Around: ['आसपास', 'ಸುತ್ತಮುತ್ತ', 'చుట్టూ', 'आजूबाजूला'],
+  Train: ['ट्रेनिंग', 'ತರಬೇತಿ', 'శిక్షణ', 'प्रशिक्षण'],
+  Overview: ['सारांश', 'ಸಾರಾಂಶ', 'సారాంశం', 'आढावा'],
+  'Review on Train': ['ट्रेनिंग में जाँचें', 'ತರಬೇತಿಯಲ್ಲಿ ಪರಿಶೀಲಿಸಿ', 'శిక్షణలో సమీక్షించండి', 'प्रशिक्षणात तपासा'],
   Home: ['होम', 'ಮುಖಪುಟ', 'హోమ్', 'मुख्यपृष्ठ'],
   Profile: ['प्रोफ़ाइल', 'ಪ್ರೊಫೈಲ್', 'ప్రొఫైల్', 'प्रोफाइल'],
   Routines: ['रूटीन', 'ವ್ಯಾಯಾಮ ಕ್ರಮಗಳು', 'రొటీన్లు', 'व्यायामक्रम'],

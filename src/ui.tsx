@@ -4,23 +4,23 @@ import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } fro
 import { useLanguage } from './Language';
 
 function makeTheme(dark: boolean) {
-  const mint = dark ? '#00F19F' : '#006e54';
-  const ink = dark ? '#edf3f5' : '#11282e';
-  const muted = dark ? '#a7bbc8' : '#50646e';
-  const onMint = dark ? '#061713' : '#ffffff';
-  const surface = dark ? '#192229' : '#fafcfd';
-  const inset = dark ? '#10181e' : '#eaf0f3';
-  const tint = dark ? '#164239' : '#d4f4e9';
-  const line = dark ? '#405462' : '#b6c9d0';
+  const mint = dark ? '#9edbbc' : '#095c46';
+  const ink = dark ? '#fffefa' : '#18251f';
+  const muted = dark ? '#bacac0' : '#56635d';
+  const onMint = dark ? '#10241b' : '#fffefa';
+  const surface = dark ? '#12201a' : '#fffefa';
+  const inset = dark ? '#213129' : '#f1f4ef';
+  const tint = dark ? '#284838' : '#e5ede4';
+  const line = dark ? '#46594e' : '#dae2dc';
   const scrim = dark ? '#06090cb3' : '#11282e80';
   const danger = dark ? '#ffacac' : '#b42337';
   const chart = dark
     ? [mint, '#ffb567', '#7bcaff', '#db9aff', '#ff859f', '#e7ea70']
-    : [mint, '#ac4900', '#1466b0', '#8542b7', '#b91e53', '#796300'];
+    : [mint, '#ac4900', '#305c98', '#8542b7', '#b91e53', '#796300'];
   const s = StyleSheet.create({
     base: {
       flex: 1,
-      backgroundColor: dark ? '#06090c' : '#dbe5ea',
+      backgroundColor: surface,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -28,18 +28,23 @@ function makeTheme(dark: boolean) {
       flex: 1,
       width: '100%',
       maxWidth: 600,
-      backgroundColor: dark ? '#0d1318' : '#f1f5f7',
+      backgroundColor: surface,
       overflow: 'hidden',
     },
-    body: { padding: 16, gap: 16 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    wrap: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-    fill: { flex: 1 },
-    card: { padding: 16, gap: 12, backgroundColor: surface, borderRadius: 16 },
-    title: { fontFamily: 'Outfit', fontSize: 26, lineHeight: 32, fontWeight: '700', color: ink },
-    name: { fontFamily: 'Outfit', fontSize: 18, lineHeight: 24, fontWeight: '600', color: ink },
-    label: { fontSize: 12, lineHeight: 16, fontWeight: '700', letterSpacing: 0.8, color: muted },
-    copy: { fontSize: 14, color: dark ? '#c1cdd4' : '#394f5a', lineHeight: 20 },
+    body: { paddingHorizontal: 20, paddingVertical: 8, gap: 16 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    wrap: { flexDirection: 'row', gap: 7, flexWrap: 'wrap' },
+    fill: { flex: 1, minWidth: 0 },
+    card: {
+      paddingVertical: 14,
+      gap: 12,
+      borderTopColor: line,
+      borderTopWidth: StyleSheet.hairlineWidth,
+    },
+    title: { fontSize: 23, fontWeight: '600', color: ink },
+    name: { fontSize: 17, fontWeight: '600', color: ink },
+    label: { fontSize: 12, fontWeight: '600', letterSpacing: 0.6, color: muted },
+    copy: { fontSize: 14, color: muted, lineHeight: 20 },
     avatar: {
       height: 70,
       width: 70,
@@ -47,17 +52,14 @@ function makeTheme(dark: boolean) {
       backgroundColor: tint,
       alignItems: 'center',
       justifyContent: 'center',
-      borderWidth: 2,
-      borderColor: mint,
     },
     button: {
       paddingVertical: 8,
       paddingHorizontal: 12,
-      borderRadius: 12,
-      backgroundColor: dark ? '#2a363f' : '#dfe9ee',
+      borderRadius: 24,
       alignItems: 'center',
       justifyContent: 'center',
-      minHeight: 44,
+      minHeight: 48,
     },
     buttonText: { color: ink, fontWeight: '600', fontSize: 14, lineHeight: 20 },
     input: {

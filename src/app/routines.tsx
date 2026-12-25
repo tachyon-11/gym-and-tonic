@@ -93,7 +93,7 @@ export default function Routines() {
           return (
             <View
               key={name}
-              style={[s.card, { gap: 8, padding: 12, borderWidth: 1, borderColor: line }]}
+              style={[s.card, { gap: 8 }]}
             >
               <Pressable
                 accessibilityRole="button"

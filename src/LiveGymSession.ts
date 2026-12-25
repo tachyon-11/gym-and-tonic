@@ -134,10 +134,10 @@ export async function post<A extends keyof Replies>(
       body: JSON.stringify(body),
       signal: controller.signal,
     });
-    if (result.status === 401) throw new VisitError('Sign in again to use Here now.');
+    if (result.status === 401) throw new VisitError('Sign in again to use Around.');
     if (result.status === 409)
       throw new VisitError('Pairing unavailable. Check both visits and try a new code.');
-    if (!result.ok) throw new VisitError('Here now is unavailable. Try again.');
+    if (!result.ok) throw new VisitError('Around is unavailable. Try again.');
     return await result.json();
   } finally {
     clearTimeout(timeout);
@@ -169,7 +169,7 @@ export class LiveSession {
 
   private fail(error: unknown) {
     if (!this.closed)
-      this.failed(error instanceof VisitError ? error.message : 'Couldn’t refresh Here now.');
+      this.failed(error instanceof VisitError ? error.message : 'Couldn’t refresh Around.');
   }
 
   async start(token: () => Promise<string>, locate: (first: boolean) => Promise<Fix>, selected?: Zone | typeof nearbyMode) {
@@ -202,7 +202,7 @@ export class LiveSession {
             // Refresh through the account-scoped provider; keep the last token for immediate leave.
             const refreshed = await token();
             if (this.closed) return;
-            if (!refreshed) throw new VisitError('Sign in again to use Here now.');
+            if (!refreshed) throw new VisitError('Sign in again to use Around.');
             this.token = refreshed;
           }
           const fix = await locate(!this.last);

@@ -11,6 +11,8 @@ if (
 export const apiBase =
   configured?.replace(/\/$/, '') ?? 'https://gtvoice-lq3yrddzvbiwk.azurewebsites.net/api';
 
-export const circleBase = process.env.EXPO_PUBLIC_CIRCLE_URL?.replace(/\/$/, '');
+// The hosted service handles both pairing and Prism. Custom deployments opt in separately.
+export const circleBase =
+  process.env.EXPO_PUBLIC_CIRCLE_URL?.replace(/\/$/, '') ?? (configured ? undefined : apiBase);
 if (circleBase && !/^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[\w.-]+)*$/i.test(circleBase))
   throw new Error('EXPO_PUBLIC_CIRCLE_URL must be a trusted HTTPS URL.');

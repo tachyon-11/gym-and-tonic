@@ -661,7 +661,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
         { kind: 'run', id: sessionId, summarize: runRecap },
       );
       close();
-      router.navigate('/');
+      router.navigate('/train');
       return;
     }
     const entries = enteredSets();
@@ -983,7 +983,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
           {workout ? <Button title="Cancel workout" onPress={cancel} /> : <>
           {!!(error || saveError) && <Text accessibilityRole="alert" style={s.error}>{error || saveError}</Text>}
           <Button
-            title={running ? 'Review on Home' : saving ? 'Saving…' : 'Finish workout'}
+            title={running ? 'Review on Train' : saving ? 'Saving…' : 'Finish workout'}
             disabled={saving || (!running && !!selection)}
             active
             onPress={() => log()}

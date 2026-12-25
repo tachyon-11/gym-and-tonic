@@ -1,6 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { demoPeople, examples, filterRoster, status, toggleIntent } from '../src/roster.ts';
+import {
+  availabilityGroups,
+  demoPeople,
+  examples,
+  filterRoster,
+  status,
+  toggleIntent,
+} from '../src/roster.ts';
+
+test('group by availability without duplicating multi-interest people or exposing Solo interests', () => {
+  const multi = { ...demoPeople[0], modes: ['Alternate', 'Spotting'] };
+  const solo = { ...demoPeople[1], modes: ['Alternate', 'Solo'] };
+  const groups = availabilityGroups([multi, solo, ...demoPeople.slice(2)]);
+  assert.deepEqual(
+    groups.flatMap(([, people]) => people.map((p) => p.id)),
+    ['mira', 'kabir', 'dev', 'tara'],
+  );
+  assert.equal(groups[1][0], 'Solo today');
+  assert.deepEqual(availabilityGroups(demoPeople)[0][1], demoPeople.slice(0, 2));
+});
 
 test('the original four people have matching filters and independent score horizons', () => {
   const names = (filter) => filterRoster(demoPeople, filter).map((p) => p.name);

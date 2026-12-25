@@ -3,10 +3,10 @@ import type { Member } from './LiveGymSession';
 export const filters = ['Everyone', 'Alternates', 'Spotters', 'Partners'] as const;
 export type Filter = (typeof filters)[number];
 export const labels: Record<string, string> = {
-  Alternate: 'Open to alternates',
-  Spotting: 'Happy to spot',
+  Alternate: 'Happy to take turns',
+  Spotting: 'Can give you a spot',
   'Need a spot': 'Looking for a spot',
-  Partner: 'Train together',
+  Partner: 'Looking for a partner',
   Solo: 'Solo today',
 };
 
@@ -30,6 +30,17 @@ export function filterRoster(members: Member[], filter: Filter, hidden: string[]
       !hidden.includes(member.id) &&
       (!mode || (!member.modes.includes('Solo') && member.modes.includes(mode))),
   );
+}
+
+export function availabilityGroups(people: Member[]) {
+  const groups = new Map<string, Member[]>();
+  for (const person of people) {
+    const heading = status(person.modes) || 'At the gym';
+    const group = groups.get(heading);
+    if (group) group.push(person);
+    else groups.set(heading, [person]);
+  }
+  return Array.from(groups);
 }
 
 export type Fit = { score: number; reason: string };
