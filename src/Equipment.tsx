@@ -60,7 +60,7 @@ export function Equipment() {
     } catch (e) {
       setError(
         e instanceof TypeError
-          ? 'Start npm run voice to identify equipment.'
+          ? 'Couldn’t connect. Please try again.'
           : e instanceof Error
             ? e.message
             : 'Could not identify equipment.',
@@ -102,7 +102,7 @@ export function Equipment() {
           </Text>
         </>
       ) : photo ? (
-        <Button title="Send to Sarvam to identify" active onPress={identify} />
+        <Button title="Identify equipment" active onPress={identify} />
       ) : null}
       {!!error && (
         <Text accessibilityRole="alert" style={s.error}>

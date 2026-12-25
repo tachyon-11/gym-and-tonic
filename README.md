@@ -1,5 +1,44 @@
 # Gym & Tonic
 
+## Expo integration branch: Android test build
+
+The main tabs are Here now, Circle and Train. Train contains Workout,
+Routines, Progress and History. Tonic Load is under Progress. The avatar
+opens Profile. Android uses the hosted Firebase-authenticated Azure service
+for hold-to-record, coach, recaps, equipment and suggestions. No local proxy
+or personal Sarvam key is needed. Circle and demo partners are simulations.
+Live Here now is an explicit foreground visit in the 100 m Hill Ridge
+residential test zone, not proof of gym attendance. Location and publication
+are separate choices. Leave the screen to end the visit. Loss of network
+may leave a profile visible until its lease expires (up to five minutes).
+
+For Android use a native Expo build, not Expo Go. Register package
+`app.gymandtonic.demo` in the same Firebase project as the original app.
+Put its updated `google-services.json` at the project root and set
+`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in `.env.local` to the OAuth web client
+ID (type 3). Register the signing certificate of the APK being tested.
+Never commit the config, local environment or signing files. Run `npm ci`,
+`npx expo prebuild -p android` and build the generated Android project.
+The web and iOS previews do not use Android sign-in.
+
+Test on a **second phone** first. Google sign-in loads the same Firestore
+head and numbered changes automatically. On launch and foreground resume,
+fetch the head and each missing revision. New completed workouts queue
+locally and append using a transaction and a unique receipt. Failed sync
+keeps the local copy and retries while the app is open. Existing sessions
+are read-only. Profile preferences and pre-integration Expo-only records
+remain local. A fresh install cannot recover unsynced data.
+Do not remove the original app until you have checked your data.
+
+Only completed workouts are projected into analytics. Active sessions are
+not resumed. Local-only records, routines and personal
+preferences from the native app are not imported. Loaded lb sets display
+their original measurement; analytics use kg. Assisted weight is not
+treated as lifted volume. Complete runs use a neutral effort of 6 when
+effort was not recorded. Exercise variants without a matching catalog
+entry remain unclassified. The original demo notes below describe the
+Expo features before the navigation changes.
+
 Local Expo demo. Use Node 24, `npm ci`, then `npm start -- --localhost --port 8081`.
 Open http://localhost:8081 in the VS Code integrated browser. For an Android
 emulator, install Android Studio and platform tools, start a virtual device

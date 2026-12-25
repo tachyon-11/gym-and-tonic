@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
+import {
+  AppState,
+  Image,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  useColorScheme,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
@@ -12,29 +21,53 @@ import { recapKey, savedSessions, shortSummary, summaryInput, type Session } fro
 import { tonicRequest } from '../Tonic';
 import { Button, Choices, ThemeContext, darkTheme, lightTheme } from '../ui';
 import { workoutTemplate } from '../sets';
+import { useFonts } from 'expo-font';
+import { AccountGate, type Account } from '../Account';
+import { mergeCloud } from '../restore';
+import { queueSession, queueWorkout } from '../workoutSync';
+import { VoiceLog } from '../VoiceLog';
+import { FirstVisit } from '../FirstVisit';
 
-const storageKey = 'gym-tonic.profile.v1';
 const tabs = [
-  ['Home', 'home', '/'],
-  ['Routines', 'layers', '/routines'],
-  ['Progress', 'bar-chart-2', '/progress'],
-  ['Partners', 'users', '/partners'],
+  ['Here now', 'compass', '/partners'],
+  ['Circle', 'users', '/circle'],
+  ['Train', 'activity', '/'],
 ] as const;
 
 export default function Layout() {
+  const [loaded, failure] = useFonts({ Outfit: require('../../assets/outfit.ttf') });
+  if (failure) throw failure;
+  if (!loaded) return null;
+  return (
+    <AccountGate>
+      {(account) => <App key={account?.uid ?? 'preview'} account={account} />}
+    </AccountGate>
+  );
+}
+
+function App({ account }: { account?: Account }) {
+  const storageKey = account ? `gym-tonic.owner.v1.${account.uid}` : 'gym-tonic.profile.v1';
   const path = usePathname();
+  const training = ['/', '/routines', '/progress', '/history'].includes(path);
   const [saved, setSaved] = useState(sample);
   const [p, setProfile] = useState(sample);
   const scheme = useColorScheme();
   const dark = p.appearance === 'Dark' || (p.appearance !== 'Light' && scheme !== 'light');
   const theme = dark ? darkTheme : lightTheme;
-  const { s, mint, surface, line, muted, ink, onMint } = theme;
+  const { s, mint, surface, line, muted, ink } = theme;
   const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'failed'>('loading');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [syncError, setSyncError] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   const [pendingSession, setPendingSession] = useState<SessionDraft>();
   const [updateTemplate, setUpdateTemplate] = useState(false);
-  const [panel, setPanel] = useState<{ title: Panel; routine: number; session?: Session }>();
+  const [panel, setPanel] = useState<{
+    title: Panel;
+    routine: number;
+    session?: Session;
+    voice?: boolean;
+  }>();
   const [summaries, setSummaries] = useState<Record<string, { text?: string; error?: string }>>({});
   const [lastSaved, setLastSaved] = useState<Session>();
   function showSession(session: Session) {
@@ -59,7 +92,24 @@ export default function Layout() {
   useEffect(() => {
     AsyncStorage.getItem(storageKey)
       .then((raw) => {
-        const profile: Profile = raw ? JSON.parse(raw) : sample;
+        const profile: Profile = raw
+          ? JSON.parse(raw)
+          : account
+            ? {
+                ...sample,
+                name: account.name,
+                goal: '',
+                goals: [],
+                days: [],
+                time: '',
+                equipment: '',
+                history: [],
+                friends: [],
+                appearance: 'Light',
+                split: 'Not set',
+                experience: 'Beginner',
+              }
+            : sample;
         setSaved(profile);
         setProfile(profile);
         setStatus('ready');
@@ -68,7 +118,47 @@ export default function Layout() {
         setStatus('failed');
         setError('Could not read local profile. Check storage and reload.');
       });
+  }, [account, storageKey]);
+  const [synced, setSynced] = useState(-1);
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', (value) => {
+      if (value === 'active') setRefresh((n) => n + 1);
+    });
+    return () => listener.remove();
   }, []);
+  useEffect(() => {
+    if (!account || status !== 'ready' || dirty || panel || synced === refresh) return;
+    let cancelled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    async function sync(owner: Account) {
+      try {
+        for (const event of saved.pendingWrites ?? []) {
+          if (cancelled) return;
+          await owner.append(event);
+        }
+        if (cancelled) return;
+        const snapshot = await owner.read(saved);
+        if (cancelled) return;
+        const next = mergeCloud({ ...saved, pendingWrites: [] }, snapshot);
+        await AsyncStorage.setItem(storageKey, JSON.stringify(next));
+        if (cancelled) return;
+        setSaved(next);
+        setProfile(next);
+        setSyncError(false);
+        setSynced(refresh);
+      } catch {
+        if (!cancelled) {
+          setSyncError(true);
+          retry = setTimeout(() => setRefresh((n) => n + 1), 30000);
+        }
+      }
+    }
+    void sync(account);
+    return () => {
+      cancelled = true;
+      clearTimeout(retry);
+    };
+  }, [account, dirty, status, saved, storageKey, refresh, synced, panel]);
   function update(patch: Partial<Profile>, sessionDraft?: SessionDraft) {
     if (pendingSession && (patch.history || patch.runs)) {
       setError('Save or discard the session before changing your history.');
@@ -82,7 +172,7 @@ export default function Layout() {
     }
     setProfile((current) => ({ ...current, ...patch }));
   }
-  async function save(next: Profile) {
+  async function save(next: Profile, voiceId?: string) {
     if (!next.name.trim() || !next.split.trim())
       return setError('Enter your name and training split.');
     if (next.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email))
@@ -100,16 +190,24 @@ export default function Layout() {
       };
     }
     try {
+      if (account && pendingSession) next = queueSession(next, pendingSession.id);
       await AsyncStorage.setItem(storageKey, JSON.stringify(next));
       setSaved(next);
       setProfile(next);
       if (pendingSession) {
-        const session = savedSessions(next).find((item) => item.id === pendingSession.id);
+        const session = savedSessions(next).find(
+          (item) => item.id === (account ? `android:${pendingSession.id}` : pendingSession.id),
+        );
         setLastSaved(session);
         setNotice(pendingSession.kind === 'run' ? 'Run saved.' : 'Workout saved.');
         setPendingSession(undefined);
         if (session && pendingSession.summarize) void summarize(session);
       }
+      if (voiceId) {
+        setLastSaved(savedSessions(next).find((item) => item.id === `android:${voiceId}`));
+        setNotice('Workout saved');
+      }
+      if (account && next.pendingWrites?.length) setRefresh((n) => n + 1);
     } catch {
       setError('Could not save. Check available storage and try again.');
     } finally {
@@ -126,12 +224,22 @@ export default function Layout() {
     }
     setPanel({ title, routine });
   }
+  if (
+    account &&
+    status === 'ready' &&
+    !p.setupDone &&
+    !p.history.length &&
+    !p.runs?.length &&
+    synced === refresh
+  )
+    return <FirstVisit profile={p} onSave={(next) => save(next)} error={error} />;
   return (
     <ThemeContext.Provider value={theme}>
       <PreviewContext.Provider
         value={{
           p,
           saved,
+          token: account?.token,
           showSession,
           summaries,
           summarize,
@@ -155,7 +263,18 @@ export default function Layout() {
               importantForAccessibility={panel ? 'no-hide-descendants' : 'auto'}
               pointerEvents={panel ? 'none' : 'auto'}
             >
-              <View style={[s.row, { paddingHorizontal: 18, paddingVertical: 8 }]}>
+              <View style={[s.row, { paddingHorizontal: 20, paddingVertical: 6 }]}>
+                <Image
+                  source={
+                    dark
+                      ? require('../../assets/night_logo.png')
+                      : require('../../assets/day_logo.png')
+                  }
+                  resizeMode="contain"
+                  style={{ width: 162, height: 40 }}
+                  accessibilityLabel="Gym & Tonic"
+                />
+                <View style={s.fill} />
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Profile"
@@ -173,52 +292,135 @@ export default function Layout() {
                     </View>
                   )}
                 </Pressable>
-                <View style={[s.fill, { alignItems: 'center', gap: 3 }]}>
-                  <Text style={{ color: ink, fontWeight: '900', letterSpacing: 2, fontSize: 16 }}>
-                    GYM & TONIC
-                  </Text>
-                  <Text style={[s.label, { fontSize: 9 }]}>LOCAL PREVIEW</Text>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Inbox"
-                  style={{ padding: 11 }}
-                  onPress={() => open('Inbox')}
-                >
-                  <Feather name="bell" size={22} color={ink} />
-                  <View
-                    style={{
-                      position: 'absolute',
-                      right: 10,
-                      top: 9,
-                      width: 8,
-                      height: 8,
-                      borderRadius: 4,
-                      backgroundColor: mint,
-                    }}
-                  />
-                </Pressable>
               </View>
-              {status === 'loading' || status === 'failed' ? (
-                <View style={s.fill}>
-                  <Text style={s.copy}>{status === 'loading' ? 'Loading profile…' : ''}</Text>
+              {status === 'loading' ||
+              status === 'failed' ||
+              (account &&
+                p.cloudRevision === undefined &&
+                !syncError &&
+                !p.setupDone &&
+                !p.history.length) ? (
+                <View style={[s.fill, { padding: 20 }]}>
+                  <Text style={s.copy}>{status === 'failed' ? '' : 'Loading…'}</Text>
                 </View>
               ) : (
                 <ScrollView
                   key={path}
                   showsVerticalScrollIndicator={false}
-                  contentContainerStyle={[s.body, { paddingBottom: path === '/' ? 78 : 24 }]}
+                  contentContainerStyle={[s.body, { paddingBottom: 24 }]}
                   keyboardShouldPersistTaps="handled"
                   pointerEvents={status === 'saving' ? 'none' : 'auto'}
                 >
+                  {training && <Text style={s.title}>Train</Text>}
+                  {training && (
+                    <View
+                      style={[
+                        s.row,
+                        {
+                          flexWrap: 'wrap',
+                          justifyContent: 'space-between',
+                          gap: 4,
+                          borderBottomWidth: 1,
+                          borderColor: line,
+                        },
+                      ]}
+                    >
+                      {(
+                        [
+                          ['Workout', '/'],
+                          ['Routines', '/routines'],
+                          ['Progress', '/progress'],
+                          ['History', '/history'],
+                        ] as const
+                      ).map(([label, url]) => (
+                        <Pressable
+                          key={url}
+                          accessibilityRole="tab"
+                          aria-selected={path === url}
+                          style={{
+                            minHeight: 48,
+                            justifyContent: 'center',
+                            borderBottomWidth: 2,
+                            borderColor: path === url ? ink : 'transparent',
+                          }}
+                          onPress={() => router.navigate(url)}
+                        >
+                          <Text style={[s.buttonText, { color: path === url ? ink : muted }]}>
+                            {label}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
                   <Slot />
+                  {account && path === '/profile' && (
+                    <Button
+                      title="Sign out"
+                      disabled={dirty || status !== 'ready'}
+                      onPress={() =>
+                        account.signOut().catch(() => setError('Unable to finish sign-out.'))
+                      }
+                    />
+                  )}
                 </ScrollView>
+              )}
+              {syncError && (
+                <Pressable
+                  style={{ paddingHorizontal: 20, paddingVertical: 10 }}
+                  onPress={() => setRefresh((n) => n + 1)}
+                >
+                  <Text style={s.copy}>Sync paused · Tap to retry</Text>
+                </Pressable>
               )}
               {!!error && (
                 <Text accessibilityRole="alert" style={[s.error, { padding: 10 }]}>
                   {error}
                 </Text>
               )}
+              {!dirty &&
+                !panel &&
+                status === 'ready' &&
+                (p.setupDone ||
+                  p.history.length > 0 ||
+                  p.cloudRevision !== undefined ||
+                  syncError ||
+                  !account) && (
+                  <View
+                    style={{ alignItems: 'flex-end', paddingHorizontal: 20, paddingVertical: 8 }}
+                  >
+                    {account ? (
+                      <VoiceLog
+                        disabled={false}
+                        onSave={(sets, id) => {
+                          try {
+                            void save(
+                              queueWorkout(p, id, sets, Date.now(), { name: 'Workout' }),
+                              id,
+                            );
+                          } catch {
+                            setError('Check the set details before saving.');
+                          }
+                        }}
+                      />
+                    ) : (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Voice log"
+                        onPress={() => setPanel({ title: 'Log session', routine: 0, voice: true })}
+                        style={{
+                          backgroundColor: '#C0FA42',
+                          width: 56,
+                          height: 56,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          borderRadius: 28,
+                        }}
+                      >
+                        <Feather name="mic" size={24} color="#151914" />
+                      </Pressable>
+                    )}
+                  </View>
+                )}
               <View aria-live="polite">
                 {!!notice && lastSaved && (
                   <Pressable
@@ -300,13 +502,14 @@ export default function Layout() {
                   ]}
                 >
                   {tabs.map(([title, icon, url]) => {
-                    const color = path === url ? mint : muted;
+                    const selected = path === url || (url === '/' && training);
+                    const color = selected ? ink : muted;
                     return (
                       <Pressable
                         key={title}
                         accessibilityRole="tab"
                         accessibilityLabel={title}
-                        aria-selected={path === url}
+                        aria-selected={selected}
                         style={[s.fill, { alignItems: 'center', gap: 5, paddingVertical: 3 }]}
                         onPress={() => router.navigate(url)}
                       >
@@ -316,28 +519,6 @@ export default function Layout() {
                     );
                   })}
                 </View>
-              )}
-              {path === '/' && !pendingSession && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Ask coach"
-                  onPress={() => open('Ask coach')}
-                  style={[
-                    s.row,
-                    {
-                      position: 'absolute',
-                      right: 16,
-                      bottom: notice ? 130 : 82,
-                      backgroundColor: mint,
-                      paddingHorizontal: 17,
-                      paddingVertical: 13,
-                      borderRadius: 28,
-                    },
-                  ]}
-                >
-                  <Feather name="message-circle" size={18} color={onMint} />
-                  <Text style={{ fontWeight: '800', color: onMint }}>Ask coach</Text>
-                </Pressable>
               )}
             </View>
             {panel && <Sheet key={panel.title} {...panel} close={() => setPanel(undefined)} />}

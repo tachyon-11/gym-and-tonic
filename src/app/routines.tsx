@@ -5,7 +5,6 @@ import Svg, { Circle, G, Path } from 'react-native-svg';
 import { routinePlan, routines, usePreview } from '../preview';
 import { setLabel } from '../sets';
 import { Training } from '../Training';
-import { SessionList } from '../SessionDetails';
 import { lastSet } from '../stats';
 import { Button, useTheme } from '../ui';
 
@@ -67,16 +66,6 @@ export default function Routines() {
   const [settings, setSettings] = useState(false);
   return (
     <>
-      <View style={{ gap: 4 }}>
-        <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'space-between' }]}>
-          <Text accessibilityRole="header" style={s.title}>
-            Routines
-          </Text>
-          <Button title="Create routine" onPress={() => open('Create routine')} />
-        </View>
-        <Text style={s.copy}>Pick a routine to start your workout.</Text>
-      </View>
-      <Text style={s.label}>ROUTINE TEMPLATES</Text>
       {routines.map((routine, i) => {
         const { name } = routine;
         const { moves, targets, count, plan } = routinePlan(p, routine);
@@ -101,7 +90,6 @@ export default function Routines() {
                 size={20}
               />
             </Pressable>
-            {selected !== i && <Text style={s.copy}>{moves.join(' · ')}</Text>}
             {selected === i && (
               <>
                 <MuscleMap targets={targets} />
@@ -131,32 +119,26 @@ export default function Routines() {
                 })}
               </>
             )}
-            <View style={s.row}>
-              <Button
-                icon="edit-2"
-                title={`Edit routine: ${name}`}
-                onPress={() => open('Edit routine', i)}
-              />
-              <View style={s.fill}>
-                <Button
-                  active
-                  title="Start workout"
-                  accessibilityLabel={`Start workout: ${name}`}
-                  onPress={() => open('Workout', i)}
-                />
+            {selected === i && (
+              <View style={s.row}>
+                <View style={s.fill}>
+                  <Button
+                    active
+                    title="Start workout"
+                    accessibilityLabel={`Start workout: ${name}`}
+                    onPress={() => open('Workout', i)}
+                  />
+                </View>
               </View>
-            </View>
+            )}
           </View>
         );
       })}
-      <Text style={s.label}>TRAINING TOOLS</Text>
-      <Button title="Identify equipment" onPress={() => open('Equipment')} />
       <Button
         title={settings ? 'Hide training preferences' : 'Split & training preferences'}
         onPress={() => setSettings(!settings)}
       />
       {settings && <Training p={p} update={update} />}
-      <SessionList />
     </>
   );
 }

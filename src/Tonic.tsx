@@ -21,15 +21,50 @@ export async function tonicRequest(
   signal?: AbortSignal,
 ) {
   const headers: Record<string, string> = { 'Content-Type': type };
-  if (Platform.OS !== 'web') headers['X-Tonic-Client'] = 'expo';
-  const response = await fetch(`http://127.0.0.1:8787/${path}`, {
-    method: 'POST',
-    headers,
-    body,
-    signal,
-  });
-  if (!response.ok) throw new Error(`Sarvam ${path} failed (${response.status}).`);
-  return response.json();
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  const timeout = setTimeout(stop, 55000);
+  signal?.addEventListener('abort', stop);
+  try {
+    if (Platform.OS === 'android') {
+      const { getAuth } = await import('@react-native-firebase/auth');
+      const user = getAuth().currentUser;
+      if (!user) throw new Error('Sign in again.');
+      headers.Authorization = `Bearer ${await user.getIdToken()}`;
+      if (getAuth().currentUser?.uid !== user.uid) throw new Error('Account changed.');
+    }
+    const base =
+      Platform.OS === 'android'
+        ? 'https://gtvoice-lq3yrddzvbiwk.azurewebsites.net/api/tonic'
+        : 'http://127.0.0.1:8787';
+    if (signal?.aborted) stop();
+    const response = await fetch(`${base}/${path}`, {
+      method: 'POST',
+      headers,
+      body,
+      signal: controller.signal,
+      redirect: 'error',
+    });
+    if (response.status === 429) throw new Error('Daily limit reached. Try again tomorrow.');
+    if (response.status === 401) throw new Error('Sign in again.');
+    if (!response.ok) throw new Error('Couldn’t process this request. Please try again.');
+    return await response.json();
+  } catch (e) {
+    if (controller.signal.aborted) throw new Error('Request stopped. Try again.');
+    if (
+      e instanceof Error &&
+      [
+        'Sign in again.',
+        'Daily limit reached. Try again tomorrow.',
+        'Couldn’t process this request. Please try again.',
+      ].includes(e.message)
+    )
+      throw e;
+    throw new Error('Couldn’t connect. Check your connection and retry.');
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener('abort', stop);
+  }
 }
 
 export function useSpokenReply(text: string, notify: (message: string) => void) {
@@ -138,7 +173,7 @@ export function Microphone({
       } catch (e) {
         setError(
           e instanceof TypeError
-            ? 'Voice unavailable. Start npm run voice or type below.'
+            ? 'Voice unavailable. Try again or type below.'
             : e instanceof Error
               ? e.message
               : 'Recording failed.',

@@ -26,6 +26,7 @@ export function savedSessions(profile: Profile) {
       });
   }
   for (const [index, run] of (profile.runs ?? []).entries()) {
+    if (run.restored && run.sessionId && sessions.has(run.sessionId)) continue;
     const id = run.sessionId ?? `run:${run.date}:${index}`;
     sessions.set(id, {
       ...run.details,

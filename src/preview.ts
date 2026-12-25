@@ -55,6 +55,7 @@ export type SessionDraft = { id: string; summarize: boolean } & (
 );
 
 type Preview = {
+  token?: () => Promise<string>;
   p: Profile;
   saved: Profile;
   showSession: (session: Session) => void;
