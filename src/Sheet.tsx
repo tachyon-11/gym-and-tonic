@@ -50,10 +50,10 @@ const emptySet = { kg: '', reps: '' };
 const defaults = [emptySet, emptySet, emptySet];
 const example = 'Bench press 3 sets 10, 9, 12 with 25 kg, then shoulder press 2 sets of 8 at 15 kg';
 const setStyles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  number: { width: 30 },
-  cell: { width: 0, minWidth: 0, flex: 1, paddingHorizontal: 6 },
-  action: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  number: { width: 30, textAlign: 'center' },
+  cell: { width: 0, minWidth: 0, flex: 1, paddingHorizontal: 6, textAlign: 'center' },
+  action: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
 });
 
 function Exercise({
@@ -78,7 +78,7 @@ function Exercise({
         <Text style={[s.label, setStyles.number]}>SET</Text>
         <Text style={[s.label, setStyles.cell]}>KG</Text>
         <Text style={[s.label, setStyles.cell]}>REPS</Text>
-        <View style={{ width: 86 }} />
+        <View style={{ width: 96 }} />
       </View>
       {sets.map((set, i) => (
         <View key={i} style={{ gap: 6 }}>
@@ -136,7 +136,12 @@ function Exercise({
           )}
         </View>
       ))}
-      <Button title="+ Add set" onPress={() => setSets([...sets, emptySet])} />
+      <Button
+        title="+ Add set"
+        onPress={() =>
+          setSets([...sets, { kg: sets.at(-1)?.kg ?? '', reps: sets.at(-1)?.reps ?? '' }])
+        }
+      />
     </View>
   );
 }
@@ -203,7 +208,8 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
   const [name, setName] = useState(initial?.name ?? '');
   const [place, setPlace] = useState('');
   const [comment, setComment] = useState('');
-  const [summarize, setSummarize] = useState(true);
+  const [summarize, setSummarize] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const dirty =
     name !== (initial?.name ?? '') ||
     !!place ||
@@ -269,10 +275,8 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
         .map((set, i) => ({ lift, set, setNumber: i + 1 }))
         .filter(({ set }) => set.kg.trim() || set.reps.trim() || set.note?.trim()),
     );
-    if (!entries.length || entries.some(({ set }) => !validSet(set))) {
-      setError(
-        'Enter weight (up to 1500 kg), reps (1–999), or both for each logged set. Leave skipped sets blank.',
-      );
+    if (!entries.length || entries.some(({ set }) => !validSet(set) || !set.reps)) {
+      setError('Enter 1–999 reps. Leave weight blank for bodyweight.');
       return;
     }
     update(
@@ -374,23 +378,36 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
           )}
         </>
       )}
-      <Field
-        label={title === 'Log session' ? 'Session name' : 'Workout name'}
-        value={name}
-        placeholder={running ? 'Morning run' : 'e.g. Friday full body'}
-        onChangeText={setName}
-      />
-      {(title === 'Log session' || title === 'Workout') && (
-        <Field label="Place" placeholder="Gym or park" value={place} onChangeText={setPlace} />
-      )}
-      {title === 'Log session' && (
+      <Pressable
+        accessibilityRole="button"
+        aria-expanded={detailsOpen}
+        style={[s.row, { minHeight: 48 }]}
+        onPress={() => setDetailsOpen(!detailsOpen)}
+      >
+        <Text style={[s.name, s.fill]}>{name || 'Session details'}</Text>
+        <Feather name={detailsOpen ? 'chevron-up' : 'chevron-down'} size={20} color={mint} />
+      </Pressable>
+      {detailsOpen && (
         <>
           <Field
-            label="Date (blank for today)"
-            placeholder="YYYY-MM-DD"
-            value={date}
-            onChangeText={setDate}
+            label={title === 'Log session' ? 'Session name' : 'Workout name'}
+            value={name}
+            placeholder={running ? 'Morning run' : 'e.g. Friday full body'}
+            onChangeText={setName}
           />
+          {(title === 'Log session' || title === 'Workout') && (
+            <Field label="Place" placeholder="Gym or park" value={place} onChangeText={setPlace} />
+          )}
+          {title === 'Log session' && (
+            <>
+              <Field
+                label="Date (blank for today)"
+                placeholder="YYYY-MM-DD"
+                value={date}
+                onChangeText={setDate}
+              />
+            </>
+          )}
         </>
       )}
       {running ? (
@@ -405,7 +422,7 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
         </>
       ) : (
         <>
-          {title !== 'Log session' && (
+          {title !== 'Log session' && detailsOpen && (
             <View style={s.wrap}>
               <Button
                 title={help === 'coach' ? 'Hide coach' : 'Ask coach'}
@@ -453,28 +470,38 @@ function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorP
       )}
       {(title === 'Workout' || title === 'Log session') && (
         <>
-          <Field
-            label="Session effort · 1 easy to 10 maximal"
-            keyboardType="number-pad"
-            value={effort}
-            onChangeText={setEffort}
-            placeholder={running ? 'Required' : 'Optional · defaults to 6'}
-          />
-          <Field
-            label="Session comment"
-            multiline
-            value={comment}
-            onChangeText={setComment}
-            placeholder="How did it feel?"
-          />
-          <View style={s.row}>
-            <Text style={[s.copy, s.fill]}>
-              AI recap · Send metrics and comments to Sarvam after saving
-            </Text>
-            <Switch accessibilityLabel="AI recap" value={summarize} onValueChange={setSummarize} />
-          </View>
+          {(running || detailsOpen) && (
+            <Field
+              label="Effort · 1–10"
+              keyboardType="number-pad"
+              value={effort}
+              onChangeText={setEffort}
+              placeholder={running ? 'Required' : 'Optional · defaults to 6'}
+            />
+          )}
+          {detailsOpen && (
+            <>
+              <Field
+                label="Session comment"
+                multiline
+                value={comment}
+                onChangeText={setComment}
+                placeholder="How did it feel?"
+              />
+              <View style={s.row}>
+                <Text style={[s.copy, s.fill]}>
+                  AI recap · Send metrics and comments to Sarvam after saving
+                </Text>
+                <Switch
+                  accessibilityLabel="AI recap"
+                  value={summarize}
+                  onValueChange={setSummarize}
+                />
+              </View>
+            </>
+          )}
           {!!error && <Text style={s.error}>{error}</Text>}
-          <Button title={running ? 'Review on Home' : 'Review in Progress'} active onPress={log} />
+          <Button title="Review workout" active onPress={log} />
         </>
       )}
     </>
@@ -488,7 +515,7 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
   const [messages, setMessages] = useState<{ role: string; text: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [speak, setSpeak] = useState(true);
+  const [speak, setSpeak] = useState(false);
   const thread = useRef<ComponentRef<typeof ScrollView>>(null);
   const [spokenReply, setSpokenReply] = useState('');
   useSpokenReply(spokenReply, setError);
@@ -519,7 +546,7 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
     } catch (e) {
       setError(
         e instanceof TypeError
-          ? 'Check the local voice server and your Sarvam key.'
+          ? 'Couldn’t connect. Please try again.'
           : e instanceof Error
             ? e.message
             : 'Chat failed.',
@@ -651,11 +678,13 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
 }
 
 export function Sheet({
+  voice = false,
   title,
   routine,
   session,
   close,
 }: {
+  voice?: boolean;
   title: Panel;
   routine: number;
   session?: Session;
@@ -666,7 +695,7 @@ export function Sheet({
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const closeControl = useRef<ComponentRef<typeof Pressable>>(null);
-  const [help, setHelp] = useState('');
+  const [help, setHelp] = useState(voice ? 'dictate' : '');
   const [draft, setDraft] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const editor = ['Workout', 'Log session', 'Create routine', 'Edit routine'].includes(title);
@@ -706,8 +735,8 @@ export function Sheet({
           borderTopRightRadius: 24,
         }}
       >
-        <View style={[s.row, { paddingHorizontal: 18, paddingTop: 14 }]}>
-          <Text accessibilityRole="header" style={[s.title, s.fill]}>
+        <View style={[s.row, { paddingHorizontal: 20, paddingTop: 14 }]}>
+          <Text accessibilityRole="header" style={[s.title, s.fill, { fontSize: 24 }]}>
             {title}
           </Text>
           <Pressable
@@ -735,7 +764,10 @@ export function Sheet({
           ref={scroll}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[s.body, editor && { paddingBottom: 90 }]}
+          contentContainerStyle={[
+            s.body,
+            { paddingBottom: editor && Platform.OS !== 'android' ? 90 : 28 },
+          ]}
         >
           {['Inbox', 'Create routine', 'Edit routine', 'Edit records'].includes(title) && (
             <Text style={s.label}>PREVIEW · NOT SAVED</Text>
@@ -769,7 +801,7 @@ export function Sheet({
             <Button title="Done" active onPress={closeSheet} />
           )}
         </ScrollView>
-        {editor && help !== 'run' && (
+        {Platform.OS !== 'android' && editor && help !== 'run' && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={expanded ? 'Close dictation' : 'Dictate workout'}

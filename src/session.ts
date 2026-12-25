@@ -51,8 +51,9 @@ export type SessionInfo = {
   comment?: string;
   dateOnly?: boolean;
 };
-type SessionRecord = { sessionId?: string; details?: SessionInfo };
+type SessionRecord = { sessionId?: string; details?: SessionInfo; restored?: boolean };
 export type Entry = SessionRecord & {
+  measurement?: string;
   effort?: number;
   lift: string;
   kg: number | null;
@@ -64,6 +65,12 @@ export type Entry = SessionRecord & {
 export type Run = SessionRecord & { date: string; minutes: number; km: number; effort: number };
 export const appearances = ['System', 'Light', 'Dark'] as const;
 export type Profile = {
+  syncCursor?: number;
+  cloudActive?: {id:string;sets:number};
+  pendingWrites?: {key:string;occurred:number;body:string}[];
+  setupDone?: boolean;
+  cloudRevision?: number;
+  openSets?: number;
   templates?: Record<string, Record<string, Pick<Entry, 'kg' | 'reps'>[]>>;
   appearance?: (typeof appearances)[number];
   runs?: Run[];

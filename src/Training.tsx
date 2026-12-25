@@ -45,7 +45,7 @@ export function Training({ p, update }: Props) {
     } catch (e) {
       setError(
         e instanceof TypeError
-          ? 'Run npm run voice on your laptop to enable Sarvam.'
+          ? 'Couldn’t connect. Please try again.'
           : e instanceof Error
             ? e.message
             : 'Suggestion failed.',
@@ -86,7 +86,7 @@ export function Training({ p, update }: Props) {
         value={p.plan}
         onChangeText={(plan) => update({ plan })}
       />
-      {Platform.OS === 'web' && (
+      {Platform.OS !== 'ios' && (
         <>
           <Field
             label="Feedback for Tonic"
@@ -189,7 +189,7 @@ export function Progress({ p, update }: Props) {
       <Field label="Set comment (optional)" value={note} onChangeText={setNote} multiline />
       {!!error && <Text style={s.error}>{error}</Text>}
       <Button title="Add set" disabled={!lift.trim()} onPress={log} />
-      {!!entries.length && (
+      {!!entries.length && !entries.at(-1)?.restored && (
         <Button
           title="Remove latest set"
           onPress={() => update({ history: p.history.filter((e) => e !== entries.at(-1)) })}
