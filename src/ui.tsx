@@ -1,4 +1,5 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type ComponentProps } from 'react';
+import { Feather } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 function makeTheme(dark: boolean) {
@@ -76,11 +77,15 @@ export const useTheme = () => useContext(ThemeContext);
 
 export function Button({
   title,
+  accessibilityLabel = title,
+  icon,
   onPress,
   active = false,
   disabled = false,
 }: {
   title: string;
+  accessibilityLabel?: string;
+  icon?: ComponentProps<typeof Feather>['name'];
   onPress: () => void;
   active?: boolean;
   disabled?: boolean;
@@ -89,16 +94,22 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled, selected: active }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         s.button,
+        icon && { minWidth: 48, minHeight: 48 },
         active && { backgroundColor: mint },
         { opacity: pressed || disabled ? 0.6 : 1 },
       ]}
     >
-      <Text style={[s.buttonText, active && { color: onMint }]}>{title}</Text>
+      {icon ? (
+        <Feather name={icon} size={21} color={active ? onMint : mint} />
+      ) : (
+        <Text style={[s.buttonText, active && { color: onMint }]}>{title}</Text>
+      )}
     </Pressable>
   );
 }

@@ -2,6 +2,45 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classify, detectWorkout, matches, nearby, sample, best } from '../src/session.ts';
 import { mergeSets, parseSets, parseWorkout } from '../src/sets.ts';
+import { metrics, savedSessions, shortSummary, summaryInput } from '../src/history.ts';
+
+test('saved sessions separate same-date logs and group legacy sets without demo rows', () => {
+  const date = '2026-12-20T12:00:00.000Z';
+  const set = { date, lift: 'Bench', kg: 20, reps: 8 };
+  const sessions = savedSessions({
+    ...sample,
+    history: [
+      ...sample.history,
+      set,
+      set,
+      {
+        ...set,
+        sessionId: 'a',
+        details: { name: 'Morning', place: 'Private gym', comment: 'Felt strong' },
+      },
+      { ...set, sessionId: 'a', kg: null, note: 'Last rep slow' },
+      { ...set, sessionId: 'b' },
+    ],
+    runs: [{ date: '2026-12-21T10:00:00Z', km: 5, minutes: 27.5, effort: 7 }],
+  });
+  assert.equal(sessions.length, 4);
+  assert.equal(metrics(sessions[0]), '5 km · 27.5 min · 5:30 /km');
+  assert.equal(sessions.at(-1).sets.length, 2);
+  const morning = sessions.find((s) => s.id === 'a');
+  assert.equal(morning.name, 'Morning');
+  assert.equal(morning.place, 'Private gym');
+  assert.equal(metrics(morning), '2 sets · 16 reps · 160 kg × reps');
+  const input = summaryInput(morning);
+  assert.equal(input.comment, 'Felt strong');
+  assert.equal(input.sets[1].note, 'Last rep slow');
+  assert.doesNotMatch(JSON.stringify(input), /Private gym|Morning|sessionId/);
+});
+
+test('recaps reject empty responses and cap long or multiline output', () => {
+  assert.throws(() => shortSummary('  '));
+  assert.equal(shortSummary('One\nTwo\nThree\nFour'), 'One Two Three');
+  assert.ok(shortSummary('Long '.repeat(60)).length <= 120);
+});
 
 test('numbered voice comments update only the intended set and preserve omitted weights', () => {
   const moves = ['Bench', 'Incline bench'];

@@ -45,7 +45,14 @@ export function nearby(lat: number, lon: number, accuracy = 0) {
       gymRadiusMeters,
   );
 }
-export type Entry = {
+export type SessionInfo = {
+  name?: string;
+  place?: string;
+  comment?: string;
+  dateOnly?: boolean;
+};
+type SessionRecord = { sessionId?: string; details?: SessionInfo };
+export type Entry = SessionRecord & {
   effort?: number;
   lift: string;
   kg: number | null;
@@ -54,7 +61,7 @@ export type Entry = {
   note?: string;
   setNumber?: number;
 };
-export type Run = { date: string; minutes: number; km: number; effort: number };
+export type Run = SessionRecord & { date: string; minutes: number; km: number; effort: number };
 export const appearances = ['System', 'Light', 'Dark'] as const;
 export type Profile = {
   appearance?: (typeof appearances)[number];

@@ -9,14 +9,13 @@ import { File } from 'expo-file-system';
 import * as Speech from 'expo-speech';
 import { Feather } from '@expo/vector-icons';
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
-import { Platform, Pressable, Text, TextInput, View } from 'react-native';
-import { detectWorkout, type Workout } from './session';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { Button, useTheme } from './ui';
 
 const canSpeak = Platform.OS !== 'web' || typeof speechSynthesis !== 'undefined';
 
 export async function tonicRequest(
-  path: 'voice' | 'question' | 'speak' | 'chat' | 'target' | 'coach',
+  path: 'voice' | 'question' | 'speak' | 'chat' | 'target' | 'coach' | 'equipment' | 'summary',
   body: BodyInit,
   type = 'application/json',
   signal?: AbortSignal,
@@ -214,32 +213,6 @@ export function Microphone({
           {error}
         </Text>
       )}
-    </View>
-  );
-}
-
-export function Tonic({ choose, close }: { choose: (day: Workout) => void; close: () => void }) {
-  const { s, muted } = useTheme();
-  const [text, setText] = useState('');
-  const day = detectWorkout(text);
-  return (
-    <View style={s.card}>
-      <Text style={s.label}>TONIC / TODAY&apos;S WORKOUT</Text>
-      <Microphone onText={setText} />
-      <TextInput
-        style={s.input}
-        accessibilityLabel="Workout"
-        value={text}
-        onChangeText={setText}
-        placeholder="Type or say your workout"
-        placeholderTextColor={muted}
-      />
-      {text && !day ? <Text style={s.copy}>Include one workout: push, pull or legs.</Text> : null}
-      <View style={s.wrap}>
-        <Button title="Try “Aaj legs hai”" onPress={() => setText('Aaj legs hai')} />
-        {day && <Button title={`Confirm ${day}`} onPress={() => choose(day)} />}
-      </View>
-      <Button title="Close" onPress={close} />
     </View>
   );
 }

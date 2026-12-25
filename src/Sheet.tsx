@@ -1,7 +1,20 @@
-import { type ComponentRef, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Microphone, tonicRequest, useSpokenReply } from './Tonic';
+import { Equipment } from './Equipment';
+import { uuid } from 'expo';
+import { SessionDetails } from './SessionDetails';
+import type { Session } from './history';
 import { exercises, mergeSets, parseSets, parseWorkout, validSet, type SetRow } from './sets';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { best, lifts } from './session';
@@ -9,12 +22,10 @@ import { type Panel, routines, usePreview } from './preview';
 import { Button, Choices, Field, useTheme, toggle } from './ui';
 
 function RecordEditor() {
-  const { s } = useTheme();
   const { p } = usePreview();
   const [selected, setSelected] = useState(lifts);
   return (
     <>
-      <Text style={s.copy}>Choose which personal bests to feature.</Text>
       <Choices
         items={[...lifts, '5K run', '10K run', 'Half marathon', 'Pull-ups']}
         selected={selected}
@@ -134,6 +145,7 @@ type EditorProps = {
   close: () => void;
   help: string;
   setHelp: (value: string) => void;
+  onDraftChange: (dirty: boolean) => void;
 };
 
 function parseTranscript(text: string) {
@@ -141,7 +153,7 @@ function parseTranscript(text: string) {
   return { named, unnamed: text && !named ? parseSets(text) : undefined };
 }
 
-function Editor({ title, routine, close, help, setHelp }: EditorProps) {
+function Editor({ title, routine, close, help, setHelp, onDraftChange }: EditorProps) {
   const { s, mint } = useTheme();
   const { p, update } = usePreview();
   const initial = title === 'Edit routine' || title === 'Workout' ? routines[routine] : undefined;
@@ -182,6 +194,18 @@ function Editor({ title, routine, close, help, setHelp }: EditorProps) {
   const [minutes, setMinutes] = useState('');
   const [effort, setEffort] = useState('');
   const [error, setError] = useState('');
+  const [name, setName] = useState(initial?.name ?? '');
+  const [place, setPlace] = useState('');
+  const [comment, setComment] = useState('');
+  const [summarize, setSummarize] = useState(true);
+  const dirty =
+    name !== (initial?.name ?? '') ||
+    !!place ||
+    !!comment ||
+    moves.length !== (initial?.moves.length ?? 0) ||
+    moves.some((move, index) => move !== initial?.moves[index]) ||
+    Boolean(text || date || km || minutes || effort || Object.keys(rows).length);
+  useEffect(() => onDraftChange(dirty), [dirty, onDraftChange]);
   function log() {
     const when = date.trim() ? new Date(`${date}T12:00:00`) : new Date();
     if (
@@ -194,6 +218,13 @@ function Editor({ title, routine, close, help, setHelp }: EditorProps) {
       return;
     }
     if (date === new Date().toLocaleDateString('sv-SE')) when.setTime(Date.now());
+    const sessionId = uuid.v4();
+    const details = {
+      name: name.trim() || undefined,
+      place: place.trim() || undefined,
+      comment: comment.trim() || undefined,
+      dateOnly: !!date && when.toDateString() !== new Date().toDateString(),
+    };
     if ((running || effort) && !/^(?:[1-9]|10)$/.test(effort)) {
       setError('Rate your session effort from 1 to 10.');
       return;
@@ -207,17 +238,22 @@ function Editor({ title, routine, close, help, setHelp }: EditorProps) {
         setError('Enter positive distance and duration, up to 500 km and 1440 minutes.');
         return;
       }
-      update({
-        runs: [
-          ...(p.runs ?? []),
-          {
-            date: when.toISOString(),
-            minutes: Number(minutes),
-            km: Number(km),
-            effort: Number(effort),
-          },
-        ],
-      });
+      update(
+        {
+          runs: [
+            ...(p.runs ?? []),
+            {
+              sessionId,
+              details,
+              date: when.toISOString(),
+              minutes: Number(minutes),
+              km: Number(km),
+              effort: Number(effort),
+            },
+          ],
+        },
+        { kind: 'run', id: sessionId, summarize },
+      );
       close();
       router.navigate('/');
       return;
@@ -231,20 +267,25 @@ function Editor({ title, routine, close, help, setHelp }: EditorProps) {
       setError('Enter 1–999 reps for each used set. Weight is optional, up to 1500 kg.');
       return;
     }
-    update({
-      history: [
-        ...p.history,
-        ...entries.map(({ lift, set, setNumber }) => ({
-          lift,
-          setNumber,
-          effort: effort ? Number(effort) : undefined,
-          note: set.note?.trim() || undefined,
-          kg: set.kg ? Number(set.kg) : null,
-          reps: Number(set.reps),
-          date: when.toISOString(),
-        })),
-      ],
-    });
+    update(
+      {
+        history: [
+          ...p.history,
+          ...entries.map(({ lift, set, setNumber }, index) => ({
+            sessionId,
+            details: index === 0 ? details : undefined,
+            lift,
+            setNumber,
+            effort: effort ? Number(effort) : undefined,
+            note: set.note?.trim() || undefined,
+            kg: set.kg ? Number(set.kg) : null,
+            reps: Number(set.reps),
+            date: when.toISOString(),
+          })),
+        ],
+      },
+      { kind: 'workout', sets: entries.length, id: sessionId, summarize },
+    );
     close();
     router.navigate('/progress');
   }
@@ -272,14 +313,6 @@ function Editor({ title, routine, close, help, setHelp }: EditorProps) {
       )}
       {help === 'dictate' && (
         <>
-          <Text style={s.copy}>
-            Name each exercise before its sets. Only named exercises are added or replaced.
-          </Text>
-          <Text style={s.copy}>“{example}”</Text>
-          <Text style={s.copy}>
-            For a single set: “Incline bench, first set, 10 reps, feeling good.” Say “note” before a
-            custom comment.
-          </Text>
           <Microphone label="Record workout" onText={dictate} />
           <Field
             label="Workout transcript"
@@ -289,7 +322,7 @@ function Editor({ title, routine, close, help, setHelp }: EditorProps) {
               setFilled('');
             }}
             multiline
-            placeholder="Type or dictate your workout"
+            placeholder="Bench, first set, 10 reps, note: felt good"
           />
           <View style={s.wrap}>
             <Button title="Try example" onPress={() => dictate(example)} />
@@ -333,16 +366,17 @@ function Editor({ title, routine, close, help, setHelp }: EditorProps) {
           )}
         </>
       )}
-      {!running && (
-        <Field
-          label={title === 'Log session' ? 'Session name' : 'Workout name'}
-          defaultValue={initial?.name}
-          placeholder="e.g. Friday full body"
-        />
+      <Field
+        label={title === 'Log session' ? 'Session name' : 'Workout name'}
+        value={name}
+        placeholder={running ? 'Morning run' : 'e.g. Friday full body'}
+        onChangeText={setName}
+      />
+      {(title === 'Log session' || title === 'Workout') && (
+        <Field label="Place" placeholder="Gym or park" value={place} onChangeText={setPlace} />
       )}
       {title === 'Log session' && (
         <>
-          {!running && <Field label="Place" placeholder="Gym or park" />}
           <Field
             label="Date (blank for today)"
             placeholder="YYYY-MM-DD"
@@ -378,12 +412,7 @@ function Editor({ title, routine, close, help, setHelp }: EditorProps) {
             </View>
           )}
           {help === 'coach' && <Chat coach moves={moves} />}
-          {help === 'machine' && (
-            <Text style={s.copy}>
-              Equipment preview: Cable station · Cable row, face pull, triceps extension. Photo
-              upload coming later.
-            </Text>
-          )}
+          {help === 'machine' && <Equipment />}
           <Button
             title={picking ? `Done · ${moves.length} selected` : '+ Add exercises'}
             onPress={() => setPicking(!picking)}
@@ -422,12 +451,19 @@ function Editor({ title, routine, close, help, setHelp }: EditorProps) {
             onChangeText={setEffort}
             placeholder={running ? 'Required' : 'Optional · defaults to 6'}
           />
-          {!running && (
-            <Text style={s.copy}>
-              Leave unused rows blank. Reps and notes count even without weight. Confirm with Save
-              changes.
+          <Field
+            label="Session comment"
+            multiline
+            value={comment}
+            onChangeText={setComment}
+            placeholder="How did it feel?"
+          />
+          <View style={s.row}>
+            <Text style={[s.copy, s.fill]}>
+              AI recap · Send metrics and comments to Sarvam after saving
             </Text>
-          )}
+            <Switch accessibilityLabel="AI recap" value={summarize} onValueChange={setSummarize} />
+          </View>
           {!!error && <Text style={s.error}>{error}</Text>}
           <Button title={running ? 'Review on Home' : 'Review in Progress'} active onPress={log} />
         </>
@@ -608,28 +644,50 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
 export function Sheet({
   title,
   routine,
+  session,
   close,
 }: {
   title: Panel;
   routine: number;
+  session?: Session;
   close: () => void;
 }) {
-  const { s, mint, ink, surface, line, onMint } = useTheme();
+  const { s, mint, ink, surface, onMint } = useTheme();
   const { open } = usePreview();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const closeControl = useRef<ComponentRef<typeof Pressable>>(null);
   const [help, setHelp] = useState('');
+  const [draft, setDraft] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const editor = ['Workout', 'Log session', 'Create routine', 'Edit routine'].includes(title);
   const expanded = help === 'dictate';
-  return (
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    element.showModal();
+    closeControl.current?.focus();
+    return () => element.close();
+  }, []);
+  function closeSheet() {
+    dialog.current?.close();
+    close();
+  }
+  function requestClose() {
+    if (draft) setConfirmClose(true);
+    else closeSheet();
+  }
+  const sheet = (
     <View
       style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', backgroundColor: '#000a' }]}
       accessibilityViewIsModal
     >
       <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Dismiss preview"
+        accessible={false}
+        tabIndex={-1}
+        importantForAccessibility="no"
         style={StyleSheet.absoluteFill}
-        onPress={close}
+        onPress={requestClose}
       />
       <View
         style={{
@@ -640,68 +698,66 @@ export function Sheet({
         }}
       >
         <View style={[s.row, { paddingHorizontal: 18, paddingTop: 14 }]}>
-          <Text style={[s.title, s.fill]}>{title}</Text>
+          <Text accessibilityRole="header" style={[s.title, s.fill]}>
+            {title}
+          </Text>
           <Pressable
+            ref={closeControl}
             accessibilityLabel="Close"
             accessibilityRole="button"
-            onPress={close}
+            onPress={requestClose}
             style={{ padding: 10 }}
           >
             <Feather name="x" size={24} color={ink} />
           </Pressable>
         </View>
+        {confirmClose && (
+          <View style={{ padding: 16, gap: 8 }}>
+            <Text accessibilityRole="alert" style={s.copy}>
+              Close and discard what you entered?
+            </Text>
+            <View style={[s.row, { flexWrap: 'wrap' }]}>
+              <Button title="Keep editing" active onPress={() => setConfirmClose(false)} />
+              <Button title="Discard and close" onPress={closeSheet} />
+            </View>
+          </View>
+        )}
         <ScrollView
           ref={scroll}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[s.body, editor && { paddingBottom: 90 }]}
         >
-          {title !== 'Ask coach' && (
-            <Text style={s.label}>
-              {title === 'Workout' || title === 'Log session'
-                ? 'WORKOUT LOG'
-                : 'LOCAL PREVIEW / UNSAVED'}
-            </Text>
+          {['Inbox', 'Create routine', 'Edit routine', 'Edit records'].includes(title) && (
+            <Text style={s.label}>PREVIEW · NOT SAVED</Text>
           )}
-          {title === 'Inbox' || title === 'Ask coach' ? (
+          {session ? (
+            <SessionDetails session={session} />
+          ) : title === 'Inbox' || title === 'Ask coach' ? (
             <Chat coach={title === 'Ask coach'} />
           ) : title === 'Edit records' ? (
             <RecordEditor />
           ) : title === 'Start workout' ? (
             <>
-              <Text style={s.copy}>Start from a saved routine</Text>
               {routines.map((r, i) => (
                 <Button key={r.name} title={r.name} onPress={() => open('Workout', i)} />
               ))}
               <Button active title="+ Create routine" onPress={() => open('Create routine')} />
             </>
           ) : title === 'Equipment' ? (
-            <>
-              <View
-                style={[
-                  s.card,
-                  {
-                    borderStyle: 'dashed',
-                    borderColor: line,
-                    borderWidth: 1,
-                    alignItems: 'center',
-                    padding: 30,
-                  },
-                ]}
-              >
-                <Feather name="camera" size={34} color={mint} />
-                <Text style={s.name}>Add a machine photo</Text>
-                <Text style={s.copy}>Camera and upload coming later</Text>
-              </View>
-              <Text style={s.label}>EXAMPLE RESULT</Text>
-              <Text style={s.name}>Cable station</Text>
-              <Text style={s.copy}>Cable row · Face pull · Triceps extension</Text>
-            </>
+            <Equipment />
           ) : (
-            <Editor title={title} routine={routine} close={close} help={help} setHelp={setHelp} />
+            <Editor
+              title={title}
+              routine={routine}
+              close={closeSheet}
+              help={help}
+              setHelp={setHelp}
+              onDraftChange={setDraft}
+            />
           )}
           {['Create routine', 'Edit routine', 'Edit records'].includes(title) && (
-            <Button title="Done with preview" active onPress={close} />
+            <Button title="Done" active onPress={closeSheet} />
           )}
         </ScrollView>
         {editor && help !== 'run' && (
@@ -732,5 +788,35 @@ export function Sheet({
         )}
       </View>
     </View>
+  );
+  if (Platform.OS !== 'web') return sheet;
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={title}
+      onCancel={(event) => {
+        event.preventDefault();
+        requestClose();
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        requestClose();
+      }}
+      style={{
+        width: 'min(100%, 412px)',
+        height: 'min(100%, 875px)',
+        maxWidth: 'none',
+        maxHeight: 'none',
+        margin: 'auto',
+        padding: 0,
+        border: 0,
+        borderRadius: 24,
+        background: 'transparent',
+      }}
+    >
+      {sheet}
+    </dialog>
   );
 }

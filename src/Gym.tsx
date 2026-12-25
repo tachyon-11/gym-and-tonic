@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AppState, Linking, Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import {
+  detectWorkout,
   gymRadiusMeters,
   gyms,
   matches,
@@ -11,17 +12,22 @@ import {
   type Workout,
 } from './session';
 import { Button, Choices, useTheme } from './ui';
-import { Tonic } from './Tonic';
+import { Microphone } from './Tonic';
 
 export function Gym({ p, connect }: { p: Profile; connect: (name: string) => void }) {
-  const { s, mint } = useTheme();
+  const { s } = useTheme();
   const [gym, setGym] = useState(0);
   const [day, setDay] = useState<Workout>('Push');
   const [expires, setExpires] = useState(0);
   const [recurring, setRecurring] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [voice, setVoice] = useState(false);
+  const [transcript, setTranscript] = useState('');
+  const suggestion = detectWorkout(transcript);
+  function chooseDay(workout: Workout) {
+    setDay(workout);
+    setTranscript('');
+  }
   const [invite, setInvite] = useState<{ name: string; text: string }>();
   const active = expires !== 0;
   useEffect(() => {
@@ -69,7 +75,7 @@ export function Gym({ p, connect }: { p: Profile; connect: (name: string) => voi
     <>
       <Text style={s.title}>Partners</Text>
       <View style={s.card}>
-        <Text style={s.label}>GYM VISIT / DEMO LOCATIONS</Text>
+        <Text style={s.label}>DEMO GYMS</Text>
         {!active ? (
           <>
             <Choices
@@ -83,13 +89,13 @@ export function Gym({ p, connect }: { p: Profile; connect: (name: string) => voi
               }}
             />
             <Text style={s.copy}>
-              Check once for a demo gym within {gymRadiusMeters} m. Your coordinates aren’t saved or
-              shared.
+              One GPS check within {gymRadiusMeters} m. Location isn’t saved or shared.
             </Text>
             <View style={s.row}>
               <Button title={busy ? 'Locating…' : 'Use GPS'} disabled={busy} onPress={locate} />
               <Button
-                title="Map pin"
+                icon="map-pin"
+                title="Open gym in Maps"
                 onPress={() =>
                   Linking.openURL(
                     `https://www.google.com/maps/search/?api=1&query=${venue.lat},${venue.lon}`,
@@ -118,7 +124,7 @@ export function Gym({ p, connect }: { p: Profile; connect: (name: string) => voi
                 onPress={() => {
                   setRecurring(i === 1);
                   setInvite(undefined);
-                  setVoice(false);
+                  setTranscript('');
                 }}
               />
             </View>
@@ -127,36 +133,33 @@ export function Gym({ p, connect }: { p: Profile; connect: (name: string) => voi
         {recurring ? (
           <Text style={s.copy}>
             {p.days.length
-              ? `Your usual slot: ${p.days.join(' · ')} · ${p.time}. Choose one shared day to repeat each week.`
+              ? `${p.days.join(' · ')} · ${p.time}`
               : 'Set your training days in Routines to find a regular partner.'}
           </Text>
         ) : (
           <>
-            <Text style={s.label}>TODAY’S SESSION</Text>
-            <View style={s.wrap}>
-              {workouts.map((w) => (
-                <Button key={w} title={w} active={day === w} onPress={() => setDay(w)} />
-              ))}
-            </View>
-            {voice ? (
-              <Tonic
-                close={() => setVoice(false)}
-                choose={(w) => {
-                  setDay(w);
-                  setVoice(false);
-                }}
-              />
-            ) : (
-              <Button title="Talk to Tonic" onPress={() => setVoice(true)} />
+            <Microphone label="Dictate today’s session" onText={setTranscript}>
+              <View style={[s.fill, s.wrap]}>
+                {workouts.map((w) => (
+                  <Button key={w} title={w} active={day === w} onPress={() => chooseDay(w)} />
+                ))}
+              </View>
+            </Microphone>
+            {!!transcript && (
+              <View style={s.row}>
+                {suggestion ? (
+                  <Button title={`Confirm ${suggestion}`} onPress={() => chooseDay(suggestion)} />
+                ) : (
+                  <Text style={[s.copy, s.fill]}>Say push, pull or legs.</Text>
+                )}
+                <Button title="Dismiss" onPress={() => setTranscript('')} />
+              </View>
             )}
           </>
         )}
-        {!active && (
-          <Text style={s.copy}>90-minute demo check-in. No live location is shared.</Text>
-        )}
         <Button
           active
-          title={active ? 'Check out' : 'Check in & find partners'}
+          title={active ? 'End demo check-in' : 'Start demo check-in'}
           disabled={busy}
           onPress={() => {
             setExpires(active ? 0 : Date.now() + 90 * 60_000);
@@ -164,16 +167,11 @@ export function Gym({ p, connect }: { p: Profile; connect: (name: string) => voi
             setMessage('');
           }}
         />
+        {!active && <Text style={s.copy}>Try matching for 90 minutes. No real invites are sent.</Text>}
       </View>
       {active && (
         <>
-          <Text style={s.label}>PARTNER FIT / SAMPLE MEMBERS</Text>
-          <Text style={s.copy}>
-            {recurring
-              ? 'Same gym, time of day and at least one shared day.'
-              : 'Ranked by lifts, goals, schedule and session.'}{' '}
-            Invitations are simulated.
-          </Text>
+          <Text style={s.label}>SAMPLE MATCHES · SIMULATED INVITES</Text>
           {!partners.length && (
             <Text style={s.copy}>
               No shared weekly slots here. Try Train today or adjust your days in Routines.
@@ -181,18 +179,16 @@ export function Gym({ p, connect }: { p: Profile; connect: (name: string) => voi
           )}
           {partners.map((m) => (
             <View key={m.name} style={s.card}>
-              <View style={s.row}>
-                <Text style={[s.name, s.fill]}>{m.name}</Text>
-                <Text style={[s.title, { color: mint }]}>{m.score}%</Text>
-              </View>
+              <Text style={s.name}>{m.name}</Text>
               <Text style={s.copy}>{m.why}</Text>
+              <Text style={s.label}>DEMO MATCH SCORE · {m.score}/100</Text>
               {p.friends.includes(m.name) && <Text style={s.label}>IN YOUR CREW</Text>}
               {invite?.name === m.name ? (
                 <>
                   <Text style={s.copy}>Demo sent: {invite.text}</Text>
                   {!p.friends.includes(m.name) && (
                     <Button
-                      title="Simulate meeting & mutual acceptance"
+                      title="Simulate mutual acceptance"
                       onPress={() => {
                         connect(m.name);
                         setInvite(undefined);

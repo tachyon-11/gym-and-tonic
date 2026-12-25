@@ -158,31 +158,27 @@ export function LoadCard() {
       {expanded && (
         <>
           <Text style={s.copy}>
-            Points reflect reps, relative weight or running pace, and effort. The ring fills at your
-            goal; points keep counting. This is an estimate, not a recovery or safety rating.
+            Points reflect reps, relative weight or pace, and effort. They don’t measure recovery or
+            safety.
           </Text>
           <Text style={s.copy}>
             {sample
-              ? 'Example training history. Log your first workout or run to switch to your own data.'
+              ? 'Log a workout to replace sample data.'
               : calibrating
                 ? 'Provisional target. Log two active weeks to personalize it.'
-                : 'Based on completed weeks only. The goal stays steady as you log this week.'}
+                : 'Your target uses completed weeks only.'}
           </Text>
           {priorities.length ? (
             <>
               <Text style={s.label}>PRIORITY ACTIVITIES</Text>
               <Text style={s.name}>{priorities.join(' · ')}</Text>
               <Text style={s.copy}>
-                These earn extra credit, especially above your usual performance. Other activities
-                still count.
+                Extra credit for progress here. Other activities still count.
               </Text>
             </>
           ) : (
             <>
               <Text style={s.label}>OPTIONAL FOCUS AREAS</Text>
-              <Text style={s.copy}>
-                Choose muscles to emphasize when you don’t have a specific target exercise.
-              </Text>
               <Choices
                 items={muscles}
                 selected={focus}

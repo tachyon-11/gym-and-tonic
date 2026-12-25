@@ -99,7 +99,11 @@ export default function ProfileScreen() {
       <View style={s.card}>
         <View style={s.row}>
           <Text style={[s.label, s.fill]}>PERSONAL RECORDS / KG</Text>
-          <Button title="Edit" onPress={() => open('Edit records')} />
+          <Button
+            icon="edit-2"
+            title="Edit personal records"
+            onPress={() => open('Edit records')}
+          />
         </View>
         <View style={s.row}>
           {lifts.map((l) => (
@@ -110,7 +114,7 @@ export default function ProfileScreen() {
           ))}
         </View>
         {p.history.some((e) => e.date === 'Demo') && (
-          <Text style={s.copy}>Includes sample lifts. Manage logged sets in Progress.</Text>
+          <Text style={s.copy}>Includes sample lifts.</Text>
         )}
       </View>
       <View style={s.card}>
@@ -190,11 +194,9 @@ export default function ProfileScreen() {
                     update({ goal, goals: classify(goal) });
                   }}
                 />
-                <Text style={s.copy}>
-                  {p.goals.length
-                    ? 'Your tags · tap to remove'
-                    : 'No tags yet. Try “build muscle” or choose a tag.'}
-                </Text>
+                {!p.goals.length && !all && (
+                  <Text style={s.copy}>Try “build muscle” or browse tags.</Text>
+                )}
                 <View style={s.wrap}>
                   {(all ? tags : p.goals).map((tag) => (
                     <Button

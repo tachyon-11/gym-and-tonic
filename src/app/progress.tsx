@@ -168,7 +168,7 @@ export default function ProgressScreen() {
       return Math.max(...weighted.map((e) => e.kg ?? 0));
     }),
   }));
-  const unit = metric === 'Most reps' ? 'reps' : 'kg';
+  const unit = metric === 'Most reps' ? 'reps' : metric === 'Volume' ? 'kg × reps' : 'kg';
   const activeDays = buckets.reduce((sum, b) => sum + b.days.size, 0);
   return (
     <>
@@ -182,12 +182,12 @@ export default function ProgressScreen() {
         pick={(v) => setWeeks(parseInt(v, 10))}
       />
       <View style={s.card}>
-        <Text style={s.label}>CONSISTENCY / TRAINING DAYS</Text>
+        <Text style={s.label}>CONSISTENCY</Text>
         <View style={s.row}>
           {[
             [activeDays, 'Days'],
             [sets.length, 'Sets'],
-            [Number(volume.toFixed(1)).toLocaleString(), 'Volume · kg'],
+            [Number(volume.toFixed(1)).toLocaleString(), 'Volume · kg × reps'],
           ].map(([n, title]) => (
             <View key={title} style={{ flexGrow: 1 }}>
               <Text style={s.name}>{n}</Text>
@@ -250,12 +250,9 @@ export default function ProgressScreen() {
           </Text>
         ) : mode === 'Body part' ? (
           <>
-            <Text style={s.label}>MUSCLE DISTRIBUTION / SETS</Text>
+            <Text style={s.label}>SETS BY PRIMARY MUSCLE</Text>
             <Radar values={distribution} />
-            <Text style={s.copy}>
-              Each set counts toward one primary muscle group.
-              {unassigned ? ` ${unassigned} sets unclassified.` : ''}
-            </Text>
+            {!!unassigned && <Text style={s.copy}>{unassigned} sets unclassified.</Text>}
           </>
         ) : (
           <>
@@ -263,7 +260,7 @@ export default function ProgressScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Choose exercises"
-              accessibilityState={{ expanded }}
+              aria-expanded={expanded}
               onPress={() => setExpanded(!expanded)}
               style={[s.button, s.row]}
             >
@@ -283,7 +280,8 @@ export default function ProgressScreen() {
                       key={name}
                       accessibilityRole="checkbox"
                       accessibilityLabel={name}
-                      accessibilityState={{ checked, disabled }}
+                      aria-checked={checked}
+                      aria-disabled={disabled}
                       disabled={disabled}
                       style={[s.row, { minHeight: 44 }]}
                       onPress={() => setExercises(toggle(chosen, name))}
@@ -305,22 +303,24 @@ export default function ProgressScreen() {
               selected={[metric]}
               pick={setMetric}
             />
-            {series.map(({ name, color, values }) => (
-              <View key={name} style={s.row}>
-                <View style={{ backgroundColor: color, width: 12, height: 12, borderRadius: 6 }} />
-                <Text style={[s.buttonText, s.fill]}>{name}</Text>
-                <Text style={s.copy}>
-                  {values.some((v) => v !== null)
-                    ? `${Number(
-                        values
-                          .filter((v) => v !== null)
-                          .at(-1)
-                          ?.toFixed(1),
-                      )} ${unit}`
-                    : 'No weight'}
-                </Text>
-              </View>
-            ))}
+            {series.map(({ name, color, values }) => {
+              const index = values.findLastIndex((value) => value !== null);
+              const latest = values[index];
+              const weeksAgo = values.length - 1 - index;
+              return (
+                <View key={name} style={s.row}>
+                  <View style={{ backgroundColor: color, width: 12, height: 12, borderRadius: 6 }} />
+                  <View style={s.fill}>
+                    <Text style={s.buttonText}>{name}</Text>
+                    <Text style={s.copy}>
+                      {latest == null
+                        ? 'No weight'
+                        : `${Number(latest.toFixed(1))} ${unit} · ${weeksAgo ? `${weeksAgo} ${weeksAgo === 1 ? 'week' : 'weeks'} ago` : 'This week'}`}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
             {series.some((line) => line.values.some((v) => v !== null)) ? (
               <Trend series={series} />
             ) : (

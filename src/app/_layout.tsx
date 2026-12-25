@@ -6,8 +6,10 @@ import { StatusBar } from 'expo-status-bar';
 import { Slot, router, usePathname } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { sample, type Profile } from '../session';
-import { PreviewContext, type Panel } from '../preview';
+import { PreviewContext, type Panel, type SessionDraft } from '../preview';
 import { Sheet } from '../Sheet';
+import { recapKey, savedSessions, shortSummary, summaryInput, type Session } from '../history';
+import { tonicRequest } from '../Tonic';
 import { Button, ThemeContext, darkTheme, lightTheme } from '../ui';
 
 const storageKey = 'gym-tonic.profile.v1';
@@ -28,7 +30,29 @@ export default function Layout() {
   const { s, mint, surface, line, muted, ink, onMint } = theme;
   const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'failed'>('loading');
   const [error, setError] = useState('');
-  const [panel, setPanel] = useState<{ title: Panel; routine: number }>();
+  const [notice, setNotice] = useState('');
+  const [pendingSession, setPendingSession] = useState<SessionDraft>();
+  const [panel, setPanel] = useState<{ title: Panel; routine: number; session?: Session }>();
+  const [summaries, setSummaries] = useState<Record<string, { text?: string; error?: string }>>({});
+  const [lastSaved, setLastSaved] = useState<Session>();
+  function showSession(session: Session) {
+    setPanel({ title: 'Session details', routine: 0, session });
+  }
+  async function summarize(session: Session) {
+    const key = recapKey(session);
+    setSummaries((current) => ({ ...current, [key]: {} }));
+    try {
+      const { reply } = await tonicRequest('summary', JSON.stringify(summaryInput(session)));
+      const text = shortSummary(reply);
+      await AsyncStorage.setItem(key, text);
+      setSummaries((current) => ({ ...current, [key]: { text } }));
+    } catch {
+      setSummaries((current) => ({
+        ...current,
+        [key]: { error: 'Could not generate or save the recap. Your session is saved.' },
+      }));
+    }
+  }
   const dirty = saved !== p;
   useEffect(() => {
     AsyncStorage.getItem(storageKey)
@@ -43,8 +67,14 @@ export default function Layout() {
         setError('Could not read local profile. Check storage and reload.');
       });
   }, []);
-  function update(patch: Partial<Profile>) {
+  function update(patch: Partial<Profile>, sessionDraft?: SessionDraft) {
+    if (pendingSession && (patch.history || patch.runs)) {
+      setError('Save or discard the session before changing your history.');
+      return;
+    }
     setError('');
+    setNotice('');
+    if (sessionDraft) setPendingSession(sessionDraft);
     setProfile((current) => ({ ...current, ...patch }));
   }
   async function save(next: Profile) {
@@ -56,10 +86,18 @@ export default function Layout() {
       return setError('Check your phone number.');
     setStatus('saving');
     setError('');
+    setNotice('');
     try {
       await AsyncStorage.setItem(storageKey, JSON.stringify(next));
       setSaved(next);
       setProfile(next);
+      if (pendingSession) {
+        const session = savedSessions(next).find((item) => item.id === pendingSession.id);
+        setLastSaved(session);
+        setNotice(pendingSession.kind === 'run' ? 'Run saved.' : 'Workout saved.');
+        setPendingSession(undefined);
+        if (session && pendingSession.summarize) void summarize(session);
+      }
     } catch {
       setError('Could not save. Check available storage and try again.');
     } finally {
@@ -67,6 +105,13 @@ export default function Layout() {
     }
   }
   function open(title: Panel, routine = 0) {
+    if (
+      pendingSession &&
+      (title === 'Workout' || title === 'Start workout' || title === 'Log session')
+    ) {
+      setError('Save or discard the current session before starting another.');
+      return;
+    }
     setPanel({ title, routine });
   }
   return (
@@ -74,19 +119,35 @@ export default function Layout() {
       <PreviewContext.Provider
         value={{
           p,
+          saved,
+          showSession,
+          summaries,
+          summarize,
           update,
           open,
-          connect: (name) => save({ ...p, friends: [...p.friends, name] }),
+          connect: (name) => {
+            if (pendingSession) {
+              setError('Save or discard the current session before adding a partner.');
+              return;
+            }
+            void save({ ...p, friends: [...p.friends, name] });
+          },
         }}
       >
         <SafeAreaView style={s.base}>
           <StatusBar style={dark ? 'light' : 'dark'} />
           <View style={[s.frame, Platform.OS === 'web' && { maxHeight: 875, borderRadius: 24 }]}>
-            <View style={s.fill} aria-hidden={!!panel} pointerEvents={panel ? 'none' : 'auto'}>
+            <View
+              style={s.fill}
+              accessibilityElementsHidden={!!panel}
+              importantForAccessibility={panel ? 'no-hide-descendants' : 'auto'}
+              pointerEvents={panel ? 'none' : 'auto'}
+            >
               <View style={[s.row, { paddingHorizontal: 18, paddingVertical: 8 }]}>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Profile"
+                  style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
                   onPress={() => router.navigate('/profile')}
                 >
                   {p.photo ? (
@@ -109,7 +170,7 @@ export default function Layout() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Inbox"
-                  style={{ padding: 10 }}
+                  style={{ padding: 11 }}
                   onPress={() => open('Inbox')}
                 >
                   <Feather name="bell" size={22} color={ink} />
@@ -146,27 +207,61 @@ export default function Layout() {
                   {error}
                 </Text>
               )}
+              <View aria-live="polite">
+                {!!notice && lastSaved && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="View session"
+                    onPress={() => showSession(lastSaved)}
+                    style={[s.row, { padding: 12, minHeight: 48 }]}
+                  >
+                    <Text style={[s.copy, s.fill]}>{notice}</Text>
+                    <Text style={[s.buttonText, { color: mint }]}>View session</Text>
+                  </Pressable>
+                )}
+              </View>
               {dirty ? (
-                <View style={[s.row, { padding: 12 }]}>
-                  <Button
-                    disabled={status === 'saving'}
-                    title="Discard"
-                    onPress={() => {
-                      setProfile(saved);
-                      setError('');
-                    }}
-                  />
-                  <View style={s.fill}>
+                <View style={{ padding: 12, gap: 8 }}>
+                  {pendingSession && (
+                    <Text style={s.copy}>
+                      {pendingSession.kind === 'run'
+                        ? 'Run not saved yet.'
+                        : `Workout not saved yet · ${pendingSession.sets} ${pendingSession.sets === 1 ? 'set' : 'sets'}.`}
+                    </Text>
+                  )}
+                  <View style={s.row}>
                     <Button
                       disabled={status === 'saving'}
-                      active
-                      title={path === '/profile' ? 'Save profile' : 'Save changes'}
-                      onPress={() => save(p)}
+                      title="Discard"
+                      onPress={() => {
+                        setProfile(saved);
+                        setPendingSession(undefined);
+                        setError('');
+                      }}
                     />
+                    <View style={s.fill}>
+                      <Button
+                        disabled={status === 'saving'}
+                        active
+                        title={
+                          status === 'saving'
+                            ? 'Saving…'
+                            : pendingSession?.kind === 'run'
+                              ? 'Save run'
+                              : pendingSession
+                                ? 'Save workout'
+                                : path === '/profile'
+                                  ? 'Save profile'
+                                  : 'Save changes'
+                        }
+                        onPress={() => save(p)}
+                      />
+                    </View>
                   </View>
                 </View>
               ) : (
                 <View
+                  accessibilityRole="tablist"
                   style={[
                     s.row,
                     {
@@ -184,7 +279,7 @@ export default function Layout() {
                         key={title}
                         accessibilityRole="tab"
                         accessibilityLabel={title}
-                        accessibilityState={{ selected: path === url }}
+                        aria-selected={path === url}
                         style={[s.fill, { alignItems: 'center', gap: 5, paddingVertical: 3 }]}
                         onPress={() => router.navigate(url)}
                       >
@@ -195,7 +290,7 @@ export default function Layout() {
                   })}
                 </View>
               )}
-              {path === '/' && (
+              {path === '/' && !pendingSession && (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Ask coach"
@@ -205,7 +300,7 @@ export default function Layout() {
                     {
                       position: 'absolute',
                       right: 16,
-                      bottom: 82,
+                      bottom: notice ? 130 : 82,
                       backgroundColor: mint,
                       paddingHorizontal: 17,
                       paddingVertical: 13,

@@ -7,14 +7,16 @@ from Device Manager, and press `a` in the Expo terminal. For Expo Go on a
 phone, start Expo with `npm start -- --lan` on a trusted network instead.
 
 The four tabs are Home, Routines, Progress and Partners. Tap the avatar for
-Profile and the bell for Inbox. Recent sessions, sample insights, routine templates, record selection,
-machine identification and partner messages remain previews.
+Profile and the bell for Inbox. Sample insights, routine templates, record selection
+and partner messages remain previews.
 Profile → Appearance previews System (default), Light or Dark across the
 app. Save profile to keep it locally or Discard to restore the previous theme.
 Rebuild existing Android development clients for automatic system appearance.
 
 Routines separates the template from your most recent dated set per exercise.
-Start directly from a card or expand it for targets, last sets and planned reps.
+Tap Start workout on a card or expand its heading to see targets, last sets
+and planned reps. Create routine is beside the page title; equipment
+identification and split preferences are under Training tools.
 Progress counts runs and lifts on the same local date as one training day.
 The weekly checkmarks reflect logged activity, not a requirement to train daily.
 
@@ -24,7 +26,8 @@ Home shows uncapped points for the local Monday–Sunday week, with a ring
 that fills at the target. The example week disappears with your first real
 set or run. Use Log → Run for distance, minutes and perceived session effort
 (1–10). Log or Start records optional strength session effort (default 6).
-Review, then Save changes. Load details lets you select priority muscles.
+Review, then choose Save run or Save workout. The review screen flags an
+unsaved session and confirms after it is saved. Load details lets you select priority muscles.
 
 This is a goal-weighted consistency score, not a physiological measurement,
 calorie estimate, readiness test or exercise prescription. Don't compare
@@ -73,9 +76,19 @@ For individual updates, say “Incline bench first set 10 reps feeling good”
 or “Incline bench second set 8 reps at 25 kg note rep 7 was slow”. Numbered
 updates keep other rows intact. Tap the comment icon to enter a note manually.
 Review or undo the fill. Start and Log sessions can add sets to
-Progress via Review in Progress → Save changes. Sets without weight count
+Progress via Review in Progress → Save workout. Sets without weight count
 toward reps and training days but not volume or weight records;
-session names and places aren't saved. Template edits are temporary.
+template edits are temporary.
+
+Home → Recent sessions and Routines → Past sessions open saved workouts
+and runs, newest first. New logs include optional session IDs and details
+on existing history or run records. Older workout sets are grouped by timestamp.
+Sample lifts and drafts never appear here. Backdated sessions show the day only.
+
+AI recap is on by default. Turn it off before Review to keep comments local.
+After Save succeeds, the proxy sends session metrics, exercise names and comments
+to Sarvam, not the profile, place or session title. Recaps are cached separately
+on the device. If unavailable, open the session to retry without saving again.
 
 Progress shows sample data until the first non-demo lift. Select 4, 8 or
 12 calendar weeks starting Monday. Volume is kg × reps; muscle distribution
@@ -104,6 +117,12 @@ use sample members; nothing is scheduled or sent to another person.
 
 ## Optional Sarvam features
 
+Routines → Identify equipment or a workout → Identify machine opens the
+camera and gallery icons. Android uses the system camera; desktop web typically
+opens a file picker. Preview the image before tapping Send to Sarvam to identify. Only then is
+a resized JPEG sent to Sarvam Token Factory (`deepseekv4.1-flash-1017`).
+Avoid photos of people and verify suggestions against the equipment label.
+
 Create a key in [Indus](https://indus.sarvam.ai/key-management).
 Put `SARVAM_API_KEY=your_key` in `.env.local` at the project root (never commit
 it or use an `EXPO_PUBLIC_` prefix), then start or restart
@@ -119,7 +138,7 @@ text goes to `bulbul:v4-flash` for Hindi or English playback, falling back to
 device speech if unavailable. Recordings are limited to 25 seconds and only
 sent on Stop & send. Routines → Split & training preferences → Suggest tags & plan (web)
 sends fitness fields and feedback for reviewable suggestions. Only accepted,
-saved tags affect matching. Partners → Talk to Tonic → Stop &
+saved tags affect matching. Partners → Train today → microphone → Stop &
 send transcribes a recording. Neither action sends contact fields or photos.
 Typed goal and workout shortcuts work offline using keyword rules.
 

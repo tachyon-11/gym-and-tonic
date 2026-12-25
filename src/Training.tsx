@@ -100,7 +100,7 @@ export function Training({ p, update }: Props) {
             out personal details. For pain or injury, stop and consult a clinician.
           </Text>
           <Button
-            title={busy ? 'Thinking…' : 'Suggest tags & plan with Sarvam'}
+            title={busy ? 'Thinking…' : 'Suggest tags & plan'}
             disabled={busy}
             onPress={suggest}
           />

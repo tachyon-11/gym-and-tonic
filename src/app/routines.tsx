@@ -4,6 +4,7 @@ import { Feather } from '@expo/vector-icons';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { routines, usePreview } from '../preview';
 import { Training } from '../Training';
+import { SessionList } from '../SessionDetails';
 import { lastSet } from '../stats';
 import { Button, useTheme } from '../ui';
 
@@ -59,54 +60,66 @@ function MuscleMap({ targets }: { targets: string[] }) {
 }
 
 export default function Routines() {
-  const { s, mint } = useTheme();
+  const { s, mint, muted, line } = useTheme();
   const { p, update, open } = usePreview();
   const [selected, setSelected] = useState(-1);
   const [settings, setSettings] = useState(false);
   return (
     <>
-      <Text style={s.title}>Routines</Text>
-      <Button title="+  Create routine" active onPress={() => open('Create routine')} />
-      <Text style={s.label}>ROUTINE TEMPLATES / SAMPLE</Text>
+      <View style={{ gap: 4 }}>
+        <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'space-between' }]}>
+          <Text accessibilityRole="header" style={s.title}>
+            Routines
+          </Text>
+          <Button title="Create routine" onPress={() => open('Create routine')} />
+        </View>
+        <Text style={s.copy}>Pick a routine to start your workout.</Text>
+      </View>
+      <Text style={s.label}>SAMPLE ROUTINES</Text>
       {routines.map(({ name, moves, targets }, i) => (
         <View key={name} style={s.card}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={name}
-            accessibilityState={{ expanded: selected === i }}
-            style={s.row}
+            accessibilityLabel={`${name}, ${moves.length} exercises, ${moves.length * 3} sets`}
+            accessibilityHint="Toggles muscle targets and exercise details"
+            aria-expanded={selected === i}
+            style={({ pressed }) => [s.row, { minHeight: 48, opacity: pressed ? 0.6 : 1 }]}
             onPress={() => setSelected(selected === i ? -1 : i)}
           >
             <View style={s.fill}>
               <Text style={s.name}>{name}</Text>
-              <Text style={s.copy}>
+              <Text style={[s.copy, { color: muted }]}>
                 {moves.length} exercises · {moves.length * 3} sets
               </Text>
             </View>
             <Feather name={selected === i ? 'chevron-up' : 'chevron-down'} color={mint} size={20} />
           </Pressable>
-          <Text style={s.copy}>{moves.join(' · ')}</Text>
+          {selected !== i && <Text style={s.copy}>{moves.join(' · ')}</Text>}
           {selected === i && (
             <>
               <MuscleMap targets={targets} />
               <Text style={[s.copy, { color: mint }]}>{targets.join('  ·  ')}</Text>
               <View style={s.row}>
                 <Text style={[s.label, s.fill]}>EXERCISE</Text>
-                <Text style={s.label}>LAST SET</Text>
                 <Text style={s.label}>PLAN</Text>
               </View>
               {moves.map((move) => {
                 const last = lastSet(p.history, move);
                 return (
-                  <View style={s.row} key={move}>
-                    <Text style={[s.copy, s.fill]}>{move}</Text>
-                    <Text style={s.copy}>
-                      {!last
-                        ? '—'
-                        : last.kg === null
-                          ? `${last.reps} reps`
-                          : `${last.kg} kg × ${last.reps}`}
-                    </Text>
+                  <View
+                    key={move}
+                    style={[s.row, { borderTopWidth: 1, borderColor: line, paddingTop: 8 }]}
+                  >
+                    <View style={s.fill}>
+                      <Text style={s.buttonText}>{move}</Text>
+                      <Text style={s.copy}>
+                        {!last
+                          ? 'No previous set'
+                          : last.kg === null
+                            ? `Last set: ${last.reps} reps`
+                            : `Last set: ${last.kg} kg × ${last.reps}`}
+                      </Text>
+                    </View>
                     <Text style={s.buttonText}>3 × 8</Text>
                   </View>
                 );
@@ -114,19 +127,30 @@ export default function Routines() {
             </>
           )}
           <View style={s.row}>
-            <Button title="Edit routine" onPress={() => open('Edit routine', i)} />
+            <Button
+              icon="edit-2"
+              title={`Edit routine: ${name}`}
+              onPress={() => open('Edit routine', i)}
+            />
             <View style={s.fill}>
-              <Button active title="Start" onPress={() => open('Workout', i)} />
+              <Button
+                active
+                title="Start workout"
+                accessibilityLabel={`Start workout: ${name}`}
+                onPress={() => open('Workout', i)}
+              />
             </View>
           </View>
         </View>
       ))}
+      <Text style={s.label}>TRAINING TOOLS</Text>
       <Button title="Identify equipment" onPress={() => open('Equipment')} />
       <Button
         title={settings ? 'Hide training preferences' : 'Split & training preferences'}
         onPress={() => setSettings(!settings)}
       />
       {settings && <Training p={p} update={update} />}
+      <SessionList />
     </>
   );
 }
