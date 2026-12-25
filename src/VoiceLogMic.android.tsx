@@ -26,7 +26,7 @@ type Attempt = {
 };
 
 export function VoiceLog({ disabled, onSave }: VoiceProps) {
-  const { s: theme, ink } = useTheme();
+  const { s: theme, ink, mint, onMint } = useTheme();
   const [seconds, setSeconds] = useState(0);
   const active = useRef<Attempt | null>(null);
   const [phase, setPhase] = useState<'idle' | 'starting' | 'recording' | 'sending' | 'review'>(
@@ -236,7 +236,12 @@ export function VoiceLog({ disabled, onSave }: VoiceProps) {
         accessibilityRole="button"
         accessibilityLabel={phase === 'sending' ? 'Cancel upload' : 'Hold to record sets'}
         accessibilityState={{ disabled }}
-        style={[s.mic, disabled && { opacity: 0.4 }, phase === 'recording' && s.live]}
+        style={[
+          s.mic,
+          { backgroundColor: mint },
+          disabled && { opacity: 0.4 },
+          phase === 'recording' && s.live,
+        ]}
         onStartShouldSetResponder={() => !disabled && (phase === 'idle' || phase === 'sending')}
         onResponderGrant={() => {
           if (phase === 'sending') reset('Cancelled');
@@ -249,7 +254,7 @@ export function VoiceLog({ disabled, onSave }: VoiceProps) {
         onResponderRelease={(e) => finish(outside(e.nativeEvent))}
       >
         <View pointerEvents="none">
-          <Feather name={phase === 'sending' ? 'x' : 'mic'} size={26} color="#151914" />
+          <Feather name={phase === 'sending' ? 'x' : 'mic'} size={26} color={onMint} />
         </View>
       </View>
       {draft && !disabled && (
@@ -275,7 +280,6 @@ const s = StyleSheet.create({
     borderRadius: 29,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#C0FA42',
     elevation: 5,
   },
   live: { borderWidth: 3, borderColor: '#151914' },

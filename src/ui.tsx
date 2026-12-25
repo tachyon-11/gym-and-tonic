@@ -3,14 +3,14 @@ import { Feather } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 function makeTheme(dark: boolean) {
-  const mint = dark ? '#C0FA42' : '#20251C';
-  const ink = dark ? '#F7F6EB' : '#151914';
-  const muted = dark ? '#B9BDB4' : '#555B51';
-  const onMint = dark ? '#151914' : '#ffffff';
-  const surface = dark ? '#151914' : '#ffffff';
-  const inset = dark ? '#242922' : '#F3F4F1';
-  const tint = dark ? '#303C20' : '#ECF8D5';
-  const line = dark ? '#383F35' : '#DFE3DB';
+  const mint = dark ? '#00F19F' : '#006e54';
+  const ink = dark ? '#ffffff' : '#11282e';
+  const muted = dark ? '#a7bbc8' : '#50646e';
+  const onMint = dark ? '#061713' : '#ffffff';
+  const surface = dark ? '#192229' : '#ffffff';
+  const inset = dark ? '#10181e' : '#eaf0f3';
+  const tint = dark ? '#164239' : '#d4f4e9';
+  const line = dark ? '#405462' : '#b6c9d0';
   const danger = dark ? '#ffacac' : '#b42337';
   const chart = dark
     ? [mint, '#ffb567', '#7bcaff', '#db9aff', '#ff859f', '#e7ea70']
@@ -18,38 +18,26 @@ function makeTheme(dark: boolean) {
   const s = StyleSheet.create({
     base: {
       flex: 1,
-      backgroundColor: dark ? '#0F110E' : '#F7F6EB',
+      backgroundColor: dark ? '#06090c' : '#dbe5ea',
       alignItems: 'center',
       justifyContent: 'center',
     },
     frame: {
       flex: 1,
       width: '100%',
-      maxWidth: 520,
-      backgroundColor: surface,
+      maxWidth: 412,
+      backgroundColor: dark ? '#0d1318' : '#f1f5f7',
       overflow: 'hidden',
     },
-    body: { paddingHorizontal: 20, paddingVertical: 12, gap: 16 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    wrap: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-    fill: { flex: 1, minWidth: 0 },
-    card: {
-      paddingTop: 16,
-      gap: 12,
-      backgroundColor: surface,
-      borderTopColor: line,
-      borderTopWidth: StyleSheet.hairlineWidth,
-    },
-    title: { fontFamily: 'Outfit', fontSize: 32, fontWeight: '700', color: ink, letterSpacing: -1 },
-    name: { fontFamily: 'Outfit', fontSize: 18, fontWeight: '600', color: ink },
-    label: {
-      fontFamily: 'Outfit',
-      fontSize: 12,
-      fontWeight: '600',
-      letterSpacing: 1,
-      color: muted,
-    },
-    copy: { fontFamily: 'Outfit', fontSize: 15, color: muted, lineHeight: 21 },
+    body: { padding: 16, gap: 14 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    wrap: { flexDirection: 'row', gap: 7, flexWrap: 'wrap' },
+    fill: { flex: 1 },
+    card: { padding: 16, gap: 13, backgroundColor: surface, borderRadius: 19 },
+    title: { fontSize: 25, fontWeight: '800', color: ink },
+    name: { fontSize: 17, fontWeight: '700', color: ink },
+    label: { fontSize: 11, fontWeight: '800', letterSpacing: 1.3, color: muted },
+    copy: { fontSize: 14, color: dark ? '#c1cdd4' : '#394f5a', lineHeight: 20 },
     avatar: {
       height: 70,
       width: 70,
@@ -57,18 +45,19 @@ function makeTheme(dark: boolean) {
       backgroundColor: tint,
       alignItems: 'center',
       justifyContent: 'center',
-      overflow: 'hidden',
+      borderWidth: 2,
+      borderColor: mint,
     },
     button: {
-      paddingVertical: 10,
+      paddingVertical: 12,
       paddingHorizontal: 12,
       borderRadius: 13,
-      backgroundColor: inset,
+      backgroundColor: dark ? '#2a363f' : '#dfe9ee',
       alignItems: 'center',
       justifyContent: 'center',
-      minHeight: 48,
+      minHeight: 44,
     },
-    buttonText: { fontFamily: 'Outfit', color: ink, fontWeight: '600', fontSize: 14 },
+    buttonText: { color: ink, fontWeight: '700', fontSize: 14 },
     input: {
       backgroundColor: inset,
       color: ink,
@@ -76,7 +65,7 @@ function makeTheme(dark: boolean) {
       fontSize: 16,
       borderRadius: 11,
     },
-    error: { color: danger, lineHeight: 20, fontFamily: 'Outfit' },
+    error: { color: danger, lineHeight: 20 },
   });
   return { s, mint, dark, ink, muted, onMint, surface, inset, tint, line, danger, chart };
 }
@@ -119,15 +108,7 @@ export function Button({
       {icon ? (
         <Feather name={icon} size={21} color={active ? onMint : mint} />
       ) : (
-        <Text
-          style={[
-            s.buttonText,
-            { textAlign: 'center', flexShrink: 1 },
-            active && { color: onMint },
-          ]}
-        >
-          {title}
-        </Text>
+        <Text style={[s.buttonText, active && { color: onMint }]}>{title}</Text>
       )}
     </Pressable>
   );

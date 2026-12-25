@@ -10,9 +10,8 @@ export default function Circle() {
     <>
       <Text style={s.title}>Circle</Text>
       {!p.friends.length ? (
-        <View style={{ gap: 16, paddingVertical: 24 }}>
+        <View style={s.card}>
           <Text style={s.name}>Find someone to train with</Text>
-          <Button title="See who’s here" active onPress={() => router.navigate('/partners')} />
         </View>
       ) : (
         <>
@@ -25,6 +24,7 @@ export default function Circle() {
           <Button title="Demo inbox" onPress={() => open('Inbox')} />
         </>
       )}
+      <Button title="See who’s here" active onPress={() => router.navigate('/partners')} />
     </>
   );
 }

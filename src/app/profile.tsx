@@ -9,7 +9,7 @@ import { usePreview } from '../preview';
 
 export default function ProfileScreen() {
   const { s, mint, muted, onMint } = useTheme();
-  const { p, update } = usePreview();
+  const { p, update, open } = usePreview();
   const [all, setAll] = useState(false);
   const [section, setSection] = useState('');
   const [error, setError] = useState('');
@@ -49,7 +49,7 @@ export default function ProfileScreen() {
     }
   }
   const sections = [
-    { title: 'Personal details', summary: '', icon: 'user' },
+    { title: 'Personal details', summary: 'Name, private contacts & experience', icon: 'user' },
     {
       title: 'Goals',
       summary: p.goals.map((g) => goals[g]?.badge ?? g).join('  ·  ') || 'Add your goals',
@@ -91,12 +91,17 @@ export default function ProfileScreen() {
         <View style={s.fill}>
           <Text style={s.title}>{p.name || 'Your name'}</Text>
           <Text style={s.copy}>{[p.experience, p.time].filter(Boolean).join(' · ')}</Text>
+          <Text style={s.copy}>Contact details stay on this phone.</Text>
         </View>
       </View>
       <View style={s.card}>
         <View style={s.row}>
-          <Text style={[s.name, s.fill]}>Personal records</Text>
-          <Text style={s.copy}>kg</Text>
+          <Text style={[s.label, s.fill]}>PERSONAL RECORDS / KG</Text>
+          <Button
+            icon="edit-2"
+            title="Edit personal records"
+            onPress={() => open('Edit records')}
+          />
         </View>
         <View style={s.row}>
           {lifts.map((l) => (
@@ -111,7 +116,7 @@ export default function ProfileScreen() {
         )}
       </View>
       <View style={s.card}>
-        <Text style={s.name}>Appearance</Text>
+        <Text style={s.label}>APPEARANCE</Text>
         <View style={s.row}>
           {appearances.map((appearance) => (
             <View key={appearance} style={s.fill}>
@@ -136,7 +141,7 @@ export default function ProfileScreen() {
             <Feather name={icon} size={21} color={mint} />
             <View style={s.fill}>
               <Text style={s.name}>{title}</Text>
-              {section !== title && !!summary && <Text style={s.copy}>{summary}</Text>}
+              {section !== title && <Text style={s.copy}>{summary}</Text>}
             </View>
             <Feather
               name={section === title ? 'chevron-up' : 'chevron-down'}
@@ -152,7 +157,10 @@ export default function ProfileScreen() {
                   value={p.name}
                   onChangeText={(name) => update({ name })}
                 />
-                <Text style={s.copy}>Contact details stay on this phone.</Text>
+                <Text style={s.copy}>
+                  Optional contacts are stored locally, unencrypted. Use sample data on shared
+                  devices.
+                </Text>
                 <Field
                   label="Private email"
                   autoCapitalize="none"
@@ -184,6 +192,9 @@ export default function ProfileScreen() {
                     update({ goal, goals: classify(goal) });
                   }}
                 />
+                {!p.goals.length && !all && (
+                  <Text style={s.copy}>Try “build muscle” or browse tags.</Text>
+                )}
                 <View style={s.wrap}>
                   {(all ? tags : p.goals).map((tag) => (
                     <Button

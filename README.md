@@ -2,8 +2,9 @@
 
 ## Expo integration branch: Android test build
 
-The main tabs are Here now, Circle and Train. Train contains Workout,
-Routines, Progress and History. Tonic Load is under Progress. The avatar
+The main tabs are Home, Routines, Progress and Circle. Home shows Tonic Load
+and recent sessions. Routines includes full history. Circle → See who’s here
+opens live discovery on signed-in Android devices or a demo. The avatar
 opens Profile. Android uses the hosted Firebase-authenticated Azure service
 for hold-to-record, coach, recaps, equipment and suggestions. No local proxy
 or personal Sarvam key is needed. Circle and demo partners are simulations.
@@ -15,7 +16,7 @@ may leave a profile visible until its lease expires (up to five minutes).
 Here now → Explore demo gym opens four fictional profiles without location
 or live matching. Sample comparisons are with Ari. Exiting resets the demo.
 
-On Android, grant microphone access once, then hold the lime mic until
+On Android, grant microphone access once, then hold the mic until
 Listening appears. Release to review, or slide off to cancel. Tap a row to
 correct it and save the batch once. Nothing is logged on release alone.
 
@@ -52,8 +53,8 @@ emulator, install Android Studio and platform tools, start a virtual device
 from Device Manager, and press `a` in the Expo terminal. For Expo Go on a
 phone, start Expo with `npm start -- --lan` on a trusted network instead.
 
-The four tabs are Home, Routines, Progress and Partners. Tap the avatar for
-Profile and the bell for Inbox. Sample insights, routine templates, record selection
+Tap the avatar for Profile and open Circle for the demo inbox after adding
+a partner. Sample insights, routine templates, record selection
 and partner messages remain previews.
 Profile → Appearance previews System (default), Light or Dark across the
 app. Save profile to keep it locally or Discard to restore the previous theme.
@@ -138,8 +139,8 @@ After Save succeeds, the proxy sends session metrics, exercise names and comment
 to Sarvam, not the profile, place or session title. Recaps are cached separately
 on the device. If unavailable, open the session to retry without saving again.
 
-Progress shows sample data until the first non-demo lift. Select 4, 8 or
-12 calendar weeks starting Monday. Volume is kg × reps; muscle distribution
+Progress defaults to the last 4 calendar weeks, including this week.
+Tap Range to choose 4, 8 or 12 weeks starting Monday. Volume is kg × reps; muscle distribution
 assigns each recognized exercise to one primary group. Exercise trends show
 weekly best weight, total volume or most reps. Open the exercise dropdown
 to compare multiple lifts on the same scale. Older locale-formatted dates

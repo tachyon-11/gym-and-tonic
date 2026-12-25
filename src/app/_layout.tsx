@@ -29,9 +29,10 @@ import { VoiceLog } from '../VoiceLog';
 import { FirstVisit } from '../FirstVisit';
 
 const tabs = [
-  ['Here now', 'compass', '/partners'],
+  ['Home', 'home', '/'],
+  ['Routines', 'layers', '/routines'],
+  ['Progress', 'bar-chart-2', '/progress'],
   ['Circle', 'users', '/circle'],
-  ['Train', 'activity', '/'],
 ] as const;
 
 export default function Layout() {
@@ -48,13 +49,12 @@ export default function Layout() {
 function App({ account }: { account?: Account }) {
   const storageKey = account ? `gym-tonic.owner.v1.${account.uid}` : 'gym-tonic.profile.v1';
   const path = usePathname();
-  const training = ['/', '/routines', '/progress', '/history'].includes(path);
   const [saved, setSaved] = useState(sample);
   const [p, setProfile] = useState(sample);
   const scheme = useColorScheme();
   const dark = p.appearance === 'Dark' || (p.appearance !== 'Light' && scheme !== 'light');
   const theme = dark ? darkTheme : lightTheme;
-  const { s, mint, surface, line, muted, ink } = theme;
+  const { s, mint, surface, line, muted, onMint } = theme;
   const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'failed'>('loading');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -66,7 +66,6 @@ function App({ account }: { account?: Account }) {
     title: Panel;
     routine: number;
     session?: Session;
-    voice?: boolean;
   }>();
   const [summaries, setSummaries] = useState<Record<string, { text?: string; error?: string }>>({});
   const [lastSaved, setLastSaved] = useState<Session>();
@@ -300,51 +299,10 @@ function App({ account }: { account?: Account }) {
                 <ScrollView
                   key={path}
                   showsVerticalScrollIndicator={false}
-                  contentContainerStyle={[s.body, { paddingBottom: 24 }]}
+                  contentContainerStyle={[s.body, { paddingBottom: path === '/' ? 78 : 24 }]}
                   keyboardShouldPersistTaps="handled"
                   pointerEvents={status === 'saving' ? 'none' : 'auto'}
                 >
-                  {training && <Text style={s.title}>Train</Text>}
-                  {training && (
-                    <View
-                      style={[
-                        s.row,
-                        {
-                          flexWrap: 'wrap',
-                          justifyContent: 'space-between',
-                          gap: 4,
-                          borderBottomWidth: 1,
-                          borderColor: line,
-                        },
-                      ]}
-                    >
-                      {(
-                        [
-                          ['Workout', '/'],
-                          ['Routines', '/routines'],
-                          ['Progress', '/progress'],
-                          ['History', '/history'],
-                        ] as const
-                      ).map(([label, url]) => (
-                        <Pressable
-                          key={url}
-                          accessibilityRole="tab"
-                          aria-selected={path === url}
-                          style={{
-                            minHeight: 48,
-                            justifyContent: 'center',
-                            borderBottomWidth: 2,
-                            borderColor: path === url ? ink : 'transparent',
-                          }}
-                          onPress={() => router.navigate(url)}
-                        >
-                          <Text style={[s.buttonText, { color: path === url ? ink : muted }]}>
-                            {label}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  )}
                   <Slot />
                   {account && path === '/profile' && (
                     <Button
@@ -370,48 +328,27 @@ function App({ account }: { account?: Account }) {
                   {error}
                 </Text>
               )}
-              {!dirty &&
+              {account &&
+                !dirty &&
                 !panel &&
                 status === 'ready' &&
                 (p.setupDone ||
                   p.history.length > 0 ||
                   p.cloudRevision !== undefined ||
-                  syncError ||
-                  !account) && (
+                  syncError) && (
                   <View
                     style={{ alignItems: 'flex-end', paddingHorizontal: 20, paddingVertical: 8 }}
                   >
-                    {account ? (
-                      <VoiceLog
-                        disabled={false}
-                        onSave={(sets, id) => {
-                          try {
-                            void save(
-                              queueWorkout(p, id, sets, Date.now(), { name: 'Workout' }),
-                              id,
-                            );
-                          } catch {
-                            setError('Check the set details before saving.');
-                          }
-                        }}
-                      />
-                    ) : (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Voice log"
-                        onPress={() => setPanel({ title: 'Log session', routine: 0, voice: true })}
-                        style={{
-                          backgroundColor: '#C0FA42',
-                          width: 56,
-                          height: 56,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          borderRadius: 28,
-                        }}
-                      >
-                        <Feather name="mic" size={24} color="#151914" />
-                      </Pressable>
-                    )}
+                    <VoiceLog
+                      disabled={false}
+                      onSave={(sets, id) => {
+                        try {
+                          void save(queueWorkout(p, id, sets, Date.now(), { name: 'Workout' }), id);
+                        } catch {
+                          setError('Check the set details before saving.');
+                        }
+                      }}
+                    />
                   </View>
                 )}
               <View aria-live="polite">
@@ -495,8 +432,11 @@ function App({ account }: { account?: Account }) {
                   ]}
                 >
                   {tabs.map(([title, icon, url]) => {
-                    const selected = path === url || (url === '/' && training);
-                    const color = selected ? ink : muted;
+                    const selected =
+                      path === url ||
+                      (path === '/partners' && url === '/circle') ||
+                      (path === '/history' && url === '/routines');
+                    const color = selected ? mint : muted;
                     return (
                       <Pressable
                         key={title}
@@ -512,6 +452,28 @@ function App({ account }: { account?: Account }) {
                     );
                   })}
                 </View>
+              )}
+              {path === '/' && !pendingSession && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Ask coach"
+                  onPress={() => open('Ask coach')}
+                  style={[
+                    s.row,
+                    {
+                      position: 'absolute',
+                      right: 16,
+                      bottom: (notice ? 130 : 82) + (account ? 72 : 0),
+                      backgroundColor: mint,
+                      paddingHorizontal: 17,
+                      paddingVertical: 13,
+                      borderRadius: 28,
+                    },
+                  ]}
+                >
+                  <Feather name="message-circle" size={18} color={onMint} />
+                  <Text style={{ fontWeight: '800', color: onMint }}>Ask coach</Text>
+                </Pressable>
               )}
             </View>
             {panel && <Sheet key={panel.title} {...panel} close={() => setPanel(undefined)} />}

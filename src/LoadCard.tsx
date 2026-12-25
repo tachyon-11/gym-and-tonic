@@ -21,7 +21,7 @@ function demo(now: Date) {
 }
 
 export function LoadCard() {
-  const { s, mint, ink, line } = useTheme();
+  const { s, mint, ink, line, dark, tint } = useTheme();
   const { p, update } = usePreview();
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -84,8 +84,20 @@ export function LoadCard() {
     }
   }
   return (
-    <View style={{ gap: 12 }}>
-      <View style={[s.row, { gap: 16 }]}>
+    <View style={[s.card, { backgroundColor: dark ? '#14282a' : tint }]}>
+      <View style={s.row}>
+        <Text style={[s.label, s.fill, { color: mint }]}>TONIC LOAD</Text>
+        <Text style={[s.label, { fontSize: 10 }]}>
+          {sample
+            ? 'SAMPLE WEEK'
+            : goal
+              ? 'SARVAM GOAL'
+              : calibrating
+                ? 'CALIBRATING'
+                : 'THIS WEEK'}
+        </Text>
+      </View>
+      <View style={[s.row, { gap: 18 }]}>
         <View style={{ alignItems: 'center', gap: 6 }}>
           <View style={{ width: 140, height: 140, alignItems: 'center', justifyContent: 'center' }}>
             <Svg width={140} height={140} style={{ position: 'absolute' }}>
@@ -112,11 +124,15 @@ export function LoadCard() {
             </Text>
             <Text style={[s.label, { fontSize: 10 }]}>POINTS</Text>
           </View>
+          <Text style={s.buttonText}>
+            {total} / {target} pts
+          </Text>
+          <Text style={s.label}>WEEKLY GOAL</Text>
         </View>
         <View style={[s.fill, { gap: 10 }]}>
-          <Text style={s.name}>{sample ? 'Sample week' : 'Tonic Load'}</Text>
-          <Text style={s.copy}>
-            {total} / {target} points
+          <Text style={[s.label, { color: mint }]}>YOUR GOAL</Text>
+          <Text style={s.name} numberOfLines={4}>
+            {p.goal.trim() || p.goals.join(' · ') || 'Stay consistent'}
           </Text>
           <Text style={s.copy}>
             {activeDays}
@@ -131,7 +147,12 @@ export function LoadCard() {
         onPress={() => setExpanded(!expanded)}
         style={[s.row, { paddingVertical: 6 }]}
       >
-        <Text style={[s.buttonText, s.fill]}>Weekly goal</Text>
+        <Text style={[s.copy, s.fill]}>
+          {total >= target
+            ? 'Goal met · no need to add more'
+            : `${Math.round((total / target) * 100)}% of weekly goal`}
+        </Text>
+        <Text style={[s.buttonText, { color: mint }]}>Load details</Text>
         <Feather name={expanded ? 'chevron-up' : 'chevron-down'} color={mint} size={16} />
       </Pressable>
       {expanded && (
