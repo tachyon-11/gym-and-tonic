@@ -49,7 +49,7 @@ test('workout dictation routes several lifts and rejects partial or unnamed resu
   assert.equal(parseWorkout('Bench 8 at 25kg then squats 3 sets', moves), undefined);
   assert.equal(parseWorkout('3 sets of 8 at 25kg', moves), undefined);
 });
-import { weeklyStats } from '../src/stats.ts';
+import { lastSet, weeklyStats } from '../src/stats.ts';
 
 test('progress counts distinct training days, volume, custom moves and Monday boundaries', () => {
   const day = new Date(2026, 11, 21, 9);
@@ -109,10 +109,40 @@ test('goals, schedule and PRs outrank just sharing a session; contacts stay priv
   };
   const result = matches(swimmer, 'Push', 0);
   assert.equal(result[0].name, 'Mira K.');
-  assert.deepEqual(Object.keys(result[0]).sort(), ['name', 'score', 'why']);
+  assert.deepEqual(Object.keys(result[0]).sort(), ['name', 'score', 'sharedDays', 'why']);
   assert.equal(matches(sample, 'Push', 1).length, 1);
   assert.equal(nearby(12.9784, 77.6408).name, 'Indiranagar');
   assert.equal(nearby(12.981, 77.6408), undefined);
+  assert.equal(nearby(12.9794, 77.6408, 50), undefined);
+  assert.equal(nearby(12.9794, 77.6408, 20).name, 'Indiranagar');
+});
+
+test('regular matches require shared days and time, not the same workout today', () => {
+  const profile = { ...sample, days: ['Tue', 'Wed'], time: 'Evening' };
+  const regulars = matches(profile, 'Push', 0, true);
+  assert.deepEqual(regulars, matches(profile, 'Pull', 0, true));
+  assert.deepEqual(
+    regulars.map((m) => m.sharedDays),
+    [['Tue'], ['Tue']],
+  );
+  assert.deepEqual(matches({ ...profile, days: ['Wed'] }, 'Legs', 0, true), []);
+});
+
+test('routine history ignores demos and backfills; a run counts once per training day', () => {
+  const now = new Date(2026, 11, 25, 18);
+  const last = { date: new Date(2026, 11, 25, 12).toISOString(), lift: 'Bench', kg: 42, reps: 6 };
+  const prior = { ...last, kg: 50 };
+  const history = [
+    prior,
+    last,
+    { ...prior, date: new Date(2026, 11, 24, 12).toISOString() },
+    ...sample.history,
+  ];
+  assert.equal(lastSet(history, 'Bench'), last);
+  assert.equal(lastSet(history, 'Squat'), undefined);
+  const run = { date: last.date, km: 4, minutes: 24, effort: 6 };
+  assert.equal(weeklyStats([last], 1, now, [run]).buckets[0].days.size, 1);
+  assert.equal(weeklyStats([], 1, now, [run]).buckets[0].days.size, 1);
 });
 
 test('a lighter set does not replace a PR and sports stay distinct', () => {

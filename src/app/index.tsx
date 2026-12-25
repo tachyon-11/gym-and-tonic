@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { LoadCard } from '../LoadCard';
 import { usePreview } from '../preview';
-import { mint, s } from '../ui';
+import { useTheme } from '../ui';
 
 const sessions = [
   ['Upper push', 'Indiranagar', 'Today', '7:10 PM', 'arrow-up-right'],
@@ -12,6 +12,7 @@ const sessions = [
 ] as const;
 
 export default function Home() {
+  const { s, mint, onMint, ink, inset, chart } = useTheme();
   const { open } = usePreview();
   return (
     <>
@@ -20,8 +21,8 @@ export default function Home() {
       <View style={[s.card, { gap: 12 }]}>
         {sessions.map(([name, place, date, time, icon]) => (
           <View key={name} style={s.row}>
-            <View style={{ padding: 10, backgroundColor: '#26343e', borderRadius: 12 }}>
-              <Feather name={icon} color="#a8d7fb" size={19} />
+            <View style={{ padding: 10, backgroundColor: inset, borderRadius: 12 }}>
+              <Feather name={icon} color={chart[2]} size={19} />
             </View>
             <View style={s.fill}>
               <Text style={[s.name, { fontSize: 15 }]}>{name}</Text>
@@ -61,8 +62,8 @@ export default function Home() {
                 start && { backgroundColor: mint },
               ]}
             >
-              <Feather name={icon} size={18} color={start ? 'black' : 'white'} />
-              <Text style={[s.buttonText, start && { color: 'black' }]}>{name}</Text>
+              <Feather name={icon} size={18} color={start ? onMint : ink} />
+              <Text style={[s.buttonText, start && { color: onMint }]}>{name}</Text>
             </Pressable>
           );
         })}

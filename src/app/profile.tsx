@@ -3,11 +3,12 @@ import { Image, Pressable, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { best, classify, goals, lifts, tags } from '../session';
-import { Button, Choices, Field, mint, s, toggle } from '../ui';
+import { appearances, best, classify, goals, lifts, tags } from '../session';
+import { Button, Choices, Field, useTheme, toggle } from '../ui';
 import { usePreview } from '../preview';
 
 export default function ProfileScreen() {
+  const { s, mint, muted, onMint } = useTheme();
   const { p, update, open } = usePreview();
   const [all, setAll] = useState(false);
   const [section, setSection] = useState('');
@@ -84,7 +85,7 @@ export default function ProfileScreen() {
               borderRadius: 15,
             }}
           >
-            <Feather name="camera" size={14} color="black" />
+            <Feather name="camera" size={14} color={onMint} />
           </View>
         </Pressable>
         <View style={s.fill}>
@@ -112,6 +113,20 @@ export default function ProfileScreen() {
           <Text style={s.copy}>Includes sample lifts. Manage logged sets in Progress.</Text>
         )}
       </View>
+      <View style={s.card}>
+        <Text style={s.label}>APPEARANCE</Text>
+        <View style={s.row}>
+          {appearances.map((appearance) => (
+            <View key={appearance} style={s.fill}>
+              <Button
+                title={appearance}
+                active={(p.appearance ?? 'System') === appearance}
+                onPress={() => update({ appearance })}
+              />
+            </View>
+          ))}
+        </View>
+      </View>
       {sections.map(({ title, summary, icon }, i) => (
         <View key={title} style={s.card}>
           <Pressable
@@ -129,7 +144,7 @@ export default function ProfileScreen() {
             <Feather
               name={section === title ? 'chevron-up' : 'chevron-down'}
               size={19}
-              color="#b6c4cc"
+              color={muted}
             />
           </Pressable>
           {section === title &&

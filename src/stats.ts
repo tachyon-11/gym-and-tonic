@@ -23,8 +23,17 @@ export function weeklyBuckets(history: Entry[], weeks: number, today: Date, runs
   return buckets;
 }
 
-export function weeklyStats(history: Entry[], weeks: number, today = new Date()) {
-  const buckets = weeklyBuckets(history, weeks, today);
+export function lastSet(history: Entry[], lift: string) {
+  let latest: Entry | undefined;
+  for (const entry of history) {
+    if (entry.lift === lift && Date.parse(entry.date) >= (latest ? Date.parse(latest.date) : 0))
+      latest = entry;
+  }
+  return latest;
+}
+
+export function weeklyStats(history: Entry[], weeks: number, today = new Date(), runs: Run[] = []) {
+  const buckets = weeklyBuckets(history, weeks, today, runs);
   const sets = buckets.flatMap((bucket) => bucket.sets);
   const distribution = muscles.map(
     (part) => sets.filter((e) => exerciseCatalog[e.lift]?.muscle === part).length,

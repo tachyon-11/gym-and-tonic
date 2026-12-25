@@ -6,7 +6,7 @@ import { tonicLoad, validPriorities } from './load';
 import { exampleHistory, muscles } from './stats';
 import { usePreview } from './preview';
 import { tonicRequest } from './Tonic';
-import { Button, Choices, mint, s, toggle } from './ui';
+import { Button, Choices, useTheme, toggle } from './ui';
 import type { Profile } from './session';
 
 const circumference = 2 * Math.PI * 60;
@@ -21,6 +21,7 @@ function demo(now: Date) {
 }
 
 export function LoadCard() {
+  const { s, mint, ink, line, dark, tint } = useTheme();
   const { p, update } = usePreview();
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -83,7 +84,7 @@ export function LoadCard() {
     }
   }
   return (
-    <View style={[s.card, { backgroundColor: '#14282a' }]}>
+    <View style={[s.card, { backgroundColor: dark ? '#14282a' : tint }]}>
       <View style={s.row}>
         <Text style={[s.label, s.fill, { color: mint }]}>TONIC LOAD</Text>
         <Text style={[s.label, { fontSize: 10 }]}>
@@ -100,7 +101,7 @@ export function LoadCard() {
         <View style={{ alignItems: 'center', gap: 6 }}>
           <View style={{ width: 140, height: 140, alignItems: 'center', justifyContent: 'center' }}>
             <Svg width={140} height={140} style={{ position: 'absolute' }}>
-              <Circle cx={70} cy={70} r={60} fill="none" stroke="#2b4647" strokeWidth={11} />
+              <Circle cx={70} cy={70} r={60} fill="none" stroke={line} strokeWidth={11} />
               {arc > 0 && (
                 <Circle
                   cx={70}
@@ -117,7 +118,7 @@ export function LoadCard() {
             <Text
               numberOfLines={1}
               adjustsFontSizeToFit
-              style={{ maxWidth: 98, color: 'white', fontWeight: '900', fontSize: 34 }}
+              style={{ maxWidth: 98, color: ink, fontWeight: '900', fontSize: 34 }}
             >
               {total}
             </Text>

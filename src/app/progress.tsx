@@ -4,10 +4,11 @@ import { Feather } from '@expo/vector-icons';
 import Svg, { Circle, G, Line, Polygon, Polyline, Text as Label } from 'react-native-svg';
 import { usePreview } from '../preview';
 import { Progress } from '../Training';
-import { Button, Choices, mint, s, toggle } from '../ui';
+import { Button, Choices, useTheme, toggle } from '../ui';
 import { exampleHistory, muscles, weeklyStats } from '../stats';
 
 function Radar({ values }: { values: number[] }) {
+  const { mint, line, muted } = useTheme();
   const peak = Math.max(...values, 1);
   function point(i: number, r: number) {
     const angle = (i * Math.PI) / 3;
@@ -24,11 +25,11 @@ function Radar({ values }: { values: number[] }) {
   return (
     <Svg width="100%" height={230} viewBox="0 0 320 232">
       {[20, 40, 60, 80].map((r) => (
-        <Polygon key={r} points={polygon(r)} stroke="#3b4b58" fill="none" />
+        <Polygon key={r} points={polygon(r)} stroke={line} fill="none" />
       ))}
       {muscles.map((name, i) => {
         const edge = point(i, 80);
-        return <Line key={name} x1={160} y1={116} x2={edge.x} y2={edge.y} stroke="#3b4b58" />;
+        return <Line key={name} x1={160} y1={116} x2={edge.x} y2={edge.y} stroke={line} />;
       })}
       <Polygon
         points={polygon(80, true)}
@@ -48,7 +49,7 @@ function Radar({ values }: { values: number[] }) {
             fontFamily="sans-serif"
             fontWeight="600"
             fontSize={12}
-            fill="#d1dee6"
+            fill={muted}
           >
             {name} {values[i]}
           </Label>
@@ -59,9 +60,9 @@ function Radar({ values }: { values: number[] }) {
 }
 
 type Series = { name: string; color: string; values: (number | null)[] };
-const colors = [mint, '#ffb567', '#7bcaff', '#db9aff', '#ff859f', '#e7ea70'];
 
 function Trend({ series }: { series: Series[] }) {
+  const { ink, line, muted } = useTheme();
   const nums = series.flatMap(({ values }) => values.filter((v) => v !== null));
   const max = Math.max(...nums),
     min = Math.min(...nums);
@@ -72,9 +73,9 @@ function Trend({ series }: { series: Series[] }) {
     <Svg width="100%" height={152} viewBox="0 0 320 152">
       {[24, 72, 120].map((y) => (
         <G key={y}>
-          <Line x1={left} x2={312} y1={y} y2={y} stroke="#384952" strokeDasharray="4 4" />
+          <Line x1={left} x2={312} y1={y} y2={y} stroke={line} strokeDasharray="4 4" />
           {compare && (max !== min || y === 72) && (
-            <Label x={46} y={y + 4} textAnchor="end" fontSize={11} fill="#afbdc6">
+            <Label x={46} y={y + 4} textAnchor="end" fontSize={11} fill={muted}>
               {Number((max - ((y - 24) * (max - min)) / 96).toFixed(1))}
             </Label>
           )}
@@ -115,7 +116,7 @@ function Trend({ series }: { series: Series[] }) {
                     y={y - 10}
                     textAnchor="middle"
                     fontSize={11}
-                    fill="white"
+                    fill={ink}
                   >
                     {Number(v.toFixed(1))}
                   </Label>
@@ -123,10 +124,10 @@ function Trend({ series }: { series: Series[] }) {
           </G>
         );
       })}
-      <Label x={left} y={148} fontSize={11} fill="#afbdc6">
+      <Label x={left} y={148} fontSize={11} fill={muted}>
         {weeks - 1}w ago
       </Label>
-      <Label x={315} y={148} textAnchor="end" fontSize={11} fill="#afbdc6">
+      <Label x={315} y={148} textAnchor="end" fontSize={11} fill={muted}>
         This week
       </Label>
     </Svg>
@@ -134,6 +135,7 @@ function Trend({ series }: { series: Series[] }) {
 }
 
 export default function ProgressScreen() {
+  const { s, mint, ink, muted, inset, chart: colors } = useTheme();
   const { p, update } = usePreview();
   const [weeks, setWeeks] = useState(4);
   const [mode, setMode] = useState('Body part');
@@ -142,17 +144,20 @@ export default function ProgressScreen() {
   const [metric, setMetric] = useState('Top weight');
   const [logging, setLogging] = useState(false);
   const [examples] = useState(exampleHistory);
-  const sample = !p.history.some((e) => e.date !== 'Demo');
+  const sample = !p.runs?.length && !p.history.some((e) => e.date !== 'Demo');
+  const today = new Date();
   const { buckets, volume, sets, distribution, unassigned } = weeklyStats(
     sample ? examples : p.history,
     weeks,
+    today,
+    p.runs,
   );
   const moves = Array.from(new Set(sets.map((e) => e.lift)));
   const available = exercises.filter((name) => moves.includes(name));
   const chosen = available.length ? available : moves.slice(0, 1);
   const series = chosen.map((name, index) => ({
     name,
-    color: colors[index] ?? `hsl(${(index * 137) % 360}, 80%, 70%)`,
+    color: colors[index] ?? `hsl(${(index * 137) % 360}, 80%, 43%)`,
     values: buckets.map((bucket) => {
       const entries = bucket.sets.filter((e) => e.lift === name);
       if (!entries.length) return null;
@@ -199,7 +204,7 @@ export default function ProgressScreen() {
                   width: '75%',
                   height: Math.max(3, days.size * 15),
                   borderRadius: 5,
-                  backgroundColor: i === weeks - 1 ? mint : '#6b9fbf',
+                  backgroundColor: i === weeks - 1 ? mint : colors[2],
                 }}
               />
             </View>
@@ -208,6 +213,33 @@ export default function ProgressScreen() {
         <View style={s.row}>
           <Text style={[s.copy, s.fill]}>{weeks - 1}w ago</Text>
           <Text style={s.copy}>This week</Text>
+        </View>
+        <Text style={s.label}>
+          THIS WEEK · {buckets[weeks - 1].days.size}
+          {p.days.length ? ` / ${p.days.length}` : ''} DAYS
+        </Text>
+        <View style={s.row}>
+          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((label, i) => {
+            const week = buckets[weeks - 1];
+            const date = new Date(week.end);
+            date.setDate(date.getDate() - 7 + i);
+            const trained = week.days.has(date.toDateString());
+            return (
+              <View
+                key={i}
+                accessible
+                accessibilityLabel={`${date.toDateString()}, ${trained ? 'trained' : date > today ? 'upcoming' : 'no log'}`}
+                style={[s.fill, { alignItems: 'center', gap: 6 }]}
+              >
+                <Text style={s.label}>{label}</Text>
+                <Feather
+                  name={trained ? 'check-circle' : 'circle'}
+                  size={19}
+                  color={trained ? mint : muted}
+                />
+              </View>
+            );
+          })}
         </View>
       </View>
       <Choices items={['Body part', 'Exercise']} selected={[mode]} pick={setMode} />
@@ -239,10 +271,10 @@ export default function ProgressScreen() {
               <Text style={[s.buttonText, s.fill]}>
                 {chosen.length === 1 ? chosen[0] : `${chosen.length} exercises selected`}
               </Text>
-              <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color="white" />
+              <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={ink} />
             </Pressable>
             {expanded && (
-              <View style={{ backgroundColor: '#10181e', padding: 10, borderRadius: 12 }}>
+              <View style={{ backgroundColor: inset, padding: 10, borderRadius: 12 }}>
                 {moves.map((name) => {
                   const checked = chosen.includes(name);
                   const disabled = checked && chosen.length === 1;
@@ -258,7 +290,7 @@ export default function ProgressScreen() {
                     >
                       <Feather
                         name={checked ? 'check-square' : 'square'}
-                        color={checked ? mint : '#91a4b1'}
+                        color={checked ? mint : muted}
                         size={19}
                       />
                       <Text style={s.copy}>{name}</Text>

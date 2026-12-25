@@ -6,9 +6,10 @@ import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { best, lifts } from './session';
 import { type Panel, routines, usePreview } from './preview';
-import { Button, Choices, Field, mint, s, toggle } from './ui';
+import { Button, Choices, Field, useTheme, toggle } from './ui';
 
 function RecordEditor() {
+  const { s } = useTheme();
   const { p } = usePreview();
   const [selected, setSelected] = useState(lifts);
   return (
@@ -53,6 +54,7 @@ function Exercise({
   sets: SetRow[];
   setSets: (sets: SetRow[]) => void;
 }) {
+  const { s, mint, muted, danger } = useTheme();
   function edit(index: number, patch: Partial<SetRow>) {
     setSets(sets.map((set, i) => (i === index ? { ...set, ...patch } : set)));
   }
@@ -75,7 +77,7 @@ function Exercise({
               onChangeText={(kg) => edit(i, { kg })}
               keyboardType="decimal-pad"
               placeholder="—"
-              placeholderTextColor="#a7bbc8"
+              placeholderTextColor={muted}
               style={[s.input, setStyles.cell]}
             />
             <TextInput
@@ -83,7 +85,7 @@ function Exercise({
               keyboardType="number-pad"
               value={set.reps}
               placeholder="—"
-              placeholderTextColor="#a7bbc8"
+              placeholderTextColor={muted}
               onChangeText={(reps) => edit(i, { reps })}
               style={[s.input, setStyles.cell]}
             />
@@ -95,7 +97,7 @@ function Exercise({
             >
               <Feather
                 name="message-square"
-                color={set.note !== undefined ? mint : '#a7bbc8'}
+                color={set.note !== undefined ? mint : muted}
                 size={18}
               />
             </Pressable>
@@ -105,7 +107,7 @@ function Exercise({
               accessibilityLabel={`Delete ${name} set ${i + 1}`}
               onPress={() => setSets(sets.filter((_, index) => index !== i))}
             >
-              <Feather name="trash-2" color="#ff9595" size={18} />
+              <Feather name="trash-2" color={danger} size={18} />
             </Pressable>
           </View>
           {set.note !== undefined && (
@@ -115,7 +117,7 @@ function Exercise({
               onChangeText={(note) => edit(i, { note })}
               multiline
               placeholder="How did this set feel? e.g. Rep 8 was slow"
-              placeholderTextColor="#a7bbc8"
+              placeholderTextColor={muted}
               style={s.input}
             />
           )}
@@ -140,6 +142,7 @@ function parseTranscript(text: string) {
 }
 
 function Editor({ title, routine, close, help, setHelp }: EditorProps) {
+  const { s, mint } = useTheme();
   const { p, update } = usePreview();
   const initial = title === 'Edit routine' || title === 'Workout' ? routines[routine] : undefined;
   const [moves, setMoves] = useState(initial?.moves ?? []);
@@ -434,6 +437,7 @@ function Editor({ title, routine, close, help, setHelp }: EditorProps) {
 }
 
 function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
+  const { s, mint, muted, ink, line, tint, inset, onMint } = useTheme();
   const { p } = usePreview();
   const [text, setText] = useState('');
   const [messages, setMessages] = useState<{ role: string; text: string }[]>([]);
@@ -489,7 +493,7 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
             accessibilityLabel="Spoken replies"
             disabled={busy}
             value={speak}
-            trackColor={{ true: mint, false: '#41515e' }}
+            trackColor={{ true: mint, false: line }}
             thumbColor="#fff"
             onValueChange={(enabled) => {
               if (!enabled) setSpokenReply('');
@@ -506,7 +510,7 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
                 onPress={() => setText(question)}
                 style={{
                   borderWidth: 1,
-                  borderColor: '#36504e',
+                  borderColor: line,
                   borderRadius: 20,
                   paddingHorizontal: 12,
                   paddingVertical: 9,
@@ -532,7 +536,7 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
                   borderRadius: 15,
                   maxWidth: '90%',
                   alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start',
-                  backgroundColor: msg.role === 'user' ? '#164239' : '#223039',
+                  backgroundColor: msg.role === 'user' ? tint : inset,
                 }}
               >
                 <Text style={s.copy}>{msg.text}</Text>
@@ -555,12 +559,12 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
               value={text}
               onChangeText={setText}
               placeholder="Ask Tonic…"
-              placeholderTextColor="#98abb8"
+              placeholderTextColor={muted}
               returnKeyType="send"
               onSubmitEditing={() => {
                 if (text.trim()) void send();
               }}
-              style={{ flex: 1, minWidth: 0, color: 'white', fontSize: 16, padding: 12 }}
+              style={{ flex: 1, minWidth: 0, color: ink, fontSize: 16, padding: 12 }}
             />
             {!!text.trim() && (
               <Pressable
@@ -569,12 +573,12 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
                 onPress={send}
                 style={{ padding: 9, borderRadius: 22, backgroundColor: mint }}
               >
-                <Feather name="arrow-up" size={19} color="#091813" />
+                <Feather name="arrow-up" size={19} color={onMint} />
               </Pressable>
             )}
           </Microphone>
         )}
-        <Text style={{ fontSize: 11, color: '#9cb0bd' }}>
+        <Text style={{ fontSize: 11, color: muted }}>
           Sends chat, goals, split and exercises to Sarvam.
         </Text>
       </View>
@@ -586,7 +590,7 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
         <Text style={s.copy}>Hey! Want to train together at Indiranagar at 7?</Text>
       </View>
       {messages.map((msg, i) => (
-        <View key={i} style={[s.card, { alignSelf: 'flex-end', backgroundColor: '#164239' }]}>
+        <View key={i} style={[s.card, { alignSelf: 'flex-end', backgroundColor: tint }]}>
           <Text style={s.copy}>{msg.text}</Text>
         </View>
       ))}
@@ -610,6 +614,7 @@ export function Sheet({
   routine: number;
   close: () => void;
 }) {
+  const { s, mint, ink, surface, line, onMint } = useTheme();
   const { open } = usePreview();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [help, setHelp] = useState('');
@@ -628,7 +633,7 @@ export function Sheet({
       />
       <View
         style={{
-          backgroundColor: '#111b22',
+          backgroundColor: surface,
           maxHeight: '92%',
           borderTopLeftRadius: 24,
           borderTopRightRadius: 24,
@@ -642,7 +647,7 @@ export function Sheet({
             onPress={close}
             style={{ padding: 10 }}
           >
-            <Feather name="x" size={24} color="white" />
+            <Feather name="x" size={24} color={ink} />
           </Pressable>
         </View>
         <ScrollView
@@ -677,7 +682,7 @@ export function Sheet({
                   s.card,
                   {
                     borderStyle: 'dashed',
-                    borderColor: '#526675',
+                    borderColor: line,
                     borderWidth: 1,
                     alignItems: 'center',
                     padding: 30,
@@ -722,7 +727,7 @@ export function Sheet({
               boxShadow: '0 4px 14px #0006',
             })}
           >
-            <Feather name={expanded ? 'x' : 'mic'} size={25} color="#091813" />
+            <Feather name={expanded ? 'x' : 'mic'} size={25} color={onMint} />
           </Pressable>
         )}
       </View>

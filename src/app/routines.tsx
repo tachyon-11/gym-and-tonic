@@ -4,17 +4,19 @@ import { Feather } from '@expo/vector-icons';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { routines, usePreview } from '../preview';
 import { Training } from '../Training';
-import { Button, mint, s } from '../ui';
+import { lastSet } from '../stats';
+import { Button, useTheme } from '../ui';
 
 function MuscleMap({ targets }: { targets: string[] }) {
-  const shade = (group: string) => (targets.includes(group) ? mint : '#455762');
+  const { s, mint, line, inset } = useTheme();
+  const shade = (group: string) => (targets.includes(group) ? mint : line);
   return (
     <View
       style={[
         s.row,
         {
           justifyContent: 'space-evenly',
-          backgroundColor: '#10181f',
+          backgroundColor: inset,
           borderRadius: 14,
           padding: 10,
         },
@@ -23,18 +25,18 @@ function MuscleMap({ targets }: { targets: string[] }) {
       {[false, true].map((back) => (
         <View key={String(back)} style={{ alignItems: 'center' }}>
           <Svg width={104} height={178} viewBox="0 0 110 200">
-            <Circle cx={55} cy={15} r={12} fill="#455762" />
+            <Circle cx={55} cy={15} r={12} fill={line} />
             {[false, true].map((flip) => (
               <G
                 key={String(flip)}
                 transform={flip ? 'translate(110 0) scale(-1 1)' : 'translate(0 0)'}
-                stroke="#10181f"
+                stroke={inset}
                 strokeWidth={1.5}
               >
-                <Path fill="#455762" d="M55 25H48L43 32L26 37L34 66L41 86L35 101L55 110Z" />
+                <Path fill={line} d="M55 25H48L43 32L26 37L34 66L41 86L35 101L55 110Z" />
                 <Path fill={shade('Shoulders')} d="M35 34Q17 34 19 55L31 51Z" />
                 <Path fill={shade(back ? 'Triceps' : 'Biceps')} d="M19 54L31 50L27 76L16 75Z" />
-                <Path fill="#455762" d="M16 73L27 76L12 109L5 107Z" />
+                <Path fill={line} d="M16 73L27 76L12 109L5 107Z" />
                 <Path
                   fill={shade(back ? 'Back' : 'Chest')}
                   d={back ? 'M54 30L31 39L37 68L54 81Z' : 'M54 38L34 39L30 54Q39 64 54 58Z'}
@@ -45,7 +47,7 @@ function MuscleMap({ targets }: { targets: string[] }) {
                   fill={shade(back ? 'Hamstrings' : 'Quads')}
                   d="M33 110L54 114L49 151L36 151Z"
                 />
-                <Path fill="#455762" d="M36 151L49 151L45 189L48 197H29L37 186L33 164Z" />
+                <Path fill={line} d="M36 151L49 151L45 189L48 197H29L37 186L33 164Z" />
               </G>
             ))}
           </Svg>
@@ -57,6 +59,7 @@ function MuscleMap({ targets }: { targets: string[] }) {
 }
 
 export default function Routines() {
+  const { s, mint } = useTheme();
   const { p, update, open } = usePreview();
   const [selected, setSelected] = useState(-1);
   const [settings, setSettings] = useState(false);
@@ -64,7 +67,7 @@ export default function Routines() {
     <>
       <Text style={s.title}>Routines</Text>
       <Button title="+  Create routine" active onPress={() => open('Create routine')} />
-      <Text style={s.label}>SAVED WORKOUTS / SAMPLE</Text>
+      <Text style={s.label}>ROUTINE TEMPLATES / SAMPLE</Text>
       {routines.map(({ name, moves, targets }, i) => (
         <View key={name} style={s.card}>
           <Pressable
@@ -82,22 +85,40 @@ export default function Routines() {
             </View>
             <Feather name={selected === i ? 'chevron-up' : 'chevron-down'} color={mint} size={20} />
           </Pressable>
+          <Text style={s.copy}>{moves.join(' · ')}</Text>
           {selected === i && (
             <>
               <MuscleMap targets={targets} />
               <Text style={[s.copy, { color: mint }]}>{targets.join('  ·  ')}</Text>
-              {moves.map((move) => (
-                <View style={s.row} key={move}>
-                  <Text style={[s.copy, s.fill]}>{move}</Text>
-                  <Text style={s.buttonText}>3 × 8</Text>
-                </View>
-              ))}
               <View style={s.row}>
-                <Button title="Edit routine" onPress={() => open('Edit routine', i)} />
-                <Button active title="Start" onPress={() => open('Workout', i)} />
+                <Text style={[s.label, s.fill]}>EXERCISE</Text>
+                <Text style={s.label}>LAST SET</Text>
+                <Text style={s.label}>PLAN</Text>
               </View>
+              {moves.map((move) => {
+                const last = lastSet(p.history, move);
+                return (
+                  <View style={s.row} key={move}>
+                    <Text style={[s.copy, s.fill]}>{move}</Text>
+                    <Text style={s.copy}>
+                      {!last
+                        ? '—'
+                        : last.kg === null
+                          ? `${last.reps} reps`
+                          : `${last.kg} kg × ${last.reps}`}
+                    </Text>
+                    <Text style={s.buttonText}>3 × 8</Text>
+                  </View>
+                );
+              })}
             </>
           )}
+          <View style={s.row}>
+            <Button title="Edit routine" onPress={() => open('Edit routine', i)} />
+            <View style={s.fill}>
+              <Button active title="Start" onPress={() => open('Workout', i)} />
+            </View>
+          </View>
         </View>
       ))}
       <Button title="Identify equipment" onPress={() => open('Equipment')} />

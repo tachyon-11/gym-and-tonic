@@ -9,6 +9,14 @@ phone, start Expo with `npm start -- --lan` on a trusted network instead.
 The four tabs are Home, Routines, Progress and Partners. Tap the avatar for
 Profile and the bell for Inbox. Recent sessions, sample insights, routine templates, record selection,
 machine identification and partner messages remain previews.
+Profile → Appearance previews System (default), Light or Dark across the
+app. Save profile to keep it locally or Discard to restore the previous theme.
+Rebuild existing Android development clients for automatic system appearance.
+
+Routines separates the template from your most recent dated set per exercise.
+Start directly from a card or expand it for targets, last sets and planned reps.
+Progress counts runs and lifts on the same local date as one training day.
+The weekly checkmarks reflect logged activity, not a requirement to train daily.
 
 ## Tonic Load
 
@@ -81,12 +89,18 @@ under Progress → Manage logged sets before logging your own. Progress bars sho
 six sets per exercise. Storage is local and unencrypted; use fictional data.
 No login, public directory, location history or cross-device messages.
 
-GPS is opt-in and checks two illustrative Bengaluru pins within 150 m once.
-Manual selection works anywhere. Match scores use best load similarity for
+GPS is opt-in and checks two illustrative Bengaluru pins once. A suggestion
+requires distance plus reported accuracy to fit inside 150 m. This is not proof
+of entry. Manual selection works anywhere. Demo visits end after 90 minutes,
+on checkout or when leaving Partners. No background tracking is enabled.
+Train today scores best load similarity for
 bench/squat/deadlift (30), shared goals (25), usual days (15), time (10),
 split (10), experience (5) and today's session (5). Missing lifts, goals and
 days are omitted from the denominator. Scores are heuristics, not probabilities.
-Invites and mutual acceptance use sample members.
+Weekly partner requires the same gym, same usual time of day and at least
+one common training day. It drops today's session from scoring and offers
+a recurring invitation for each shared day. Invites and mutual acceptance
+use sample members; nothing is scheduled or sent to another person.
 
 ## Optional Sarvam features
 

@@ -34,13 +34,15 @@ export const gyms = [
   { name: 'Koramangala', lat: 12.9352, lon: 77.6245 },
 ];
 export const gymRadiusMeters = 150;
-export function nearby(lat: number, lon: number) {
+export function nearby(lat: number, lon: number, accuracy = 0) {
   return gyms.find(
     (gym) =>
       Math.hypot(
         (gym.lat - lat) * 111320,
         (gym.lon - lon) * 111320 * Math.cos((lat * Math.PI) / 180),
-      ) <= gymRadiusMeters,
+      ) +
+        accuracy <=
+      gymRadiusMeters,
   );
 }
 export type Entry = {
@@ -53,7 +55,9 @@ export type Entry = {
   setNumber?: number;
 };
 export type Run = { date: string; minutes: number; km: number; effort: number };
+export const appearances = ['System', 'Light', 'Dark'] as const;
 export type Profile = {
+  appearance?: (typeof appearances)[number];
   runs?: Run[];
   focus?: string[];
   loadGoal?: {
@@ -144,13 +148,15 @@ const members = [
   },
 ];
 
-export function matches(p: Profile, day: Workout, gym: number) {
+export function matches(p: Profile, day: Workout, gym: number, recurring = false) {
   const prs = lifts.map((lift) => best(p.history, lift));
   return members
     .filter((m) => m.gym === gym)
-    .map((m) => {
+    .flatMap((m) => {
       const common = p.goals.filter((goal) => m.goals.includes(goal));
-      const days = p.days.filter((d) => m.days.includes(d)).length;
+      const shared = m.days.filter((d) => p.days.includes(d));
+      const days = shared.length;
+      if (recurring && (!days || m.time !== p.time)) return [];
       const ratios = prs.flatMap((kg, i) =>
         kg ? [Math.min(kg, m.prs[i]) / Math.max(kg, m.prs[i])] : [],
       );
@@ -162,23 +168,27 @@ export function matches(p: Profile, day: Workout, gym: number) {
         (15 * days) / (p.days.length || 1) +
         10 * Number(m.time === p.time) +
         10 * Number(split) +
-        5 * Number(day === m.day) +
+        (recurring ? 0 : 5 * Number(day === m.day)) +
         5 * Number(p.experience === m.experience);
       const available =
-        100 - (!ratios.length ? 30 : 0) - (!p.goals.length ? 25 : 0) - (!p.days.length ? 15 : 0);
+        (recurring ? 95 : 100) -
+        (!ratios.length ? 30 : 0) -
+        (!p.goals.length ? 25 : 0) -
+        (!p.days.length ? 15 : 0);
       const reasons = [
         strength >= 0.85 && 'Similar lifts',
         common.length && 'Shared goals',
-        days && `${days} shared days`,
+        days && `${days} shared ${days === 1 ? 'day' : 'days'}`,
         m.time === p.time && 'Same time',
         split && 'Same split',
-        day === m.day && 'Same session',
+        !recurring && day === m.day && 'Same session',
         p.experience === m.experience && 'Similar experience',
       ].filter(Boolean);
       return {
         name: m.name,
         score: Math.round((points * 100) / available),
         why: reasons.join('  /  ') || 'At this gym',
+        sharedDays: recurring ? shared : [],
       };
     })
     .sort((a, b) => b.score - a.score);

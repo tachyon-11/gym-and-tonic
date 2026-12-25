@@ -3,11 +3,12 @@ import { Platform, Text, View } from 'react-native';
 import { best, lifts, tags, type Profile } from './session';
 import { validSet } from './sets';
 import { tonicRequest } from './Tonic';
-import { Button, Choices, Field, mint, s, toggle } from './ui';
+import { Button, Choices, Field, useTheme, toggle } from './ui';
 
 type Props = { p: Profile; update: (patch: Partial<Profile>) => void };
 
 export function Training({ p, update }: Props) {
+  const { s } = useTheme();
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -126,6 +127,7 @@ export function Training({ p, update }: Props) {
 }
 
 export function Progress({ p, update }: Props) {
+  const { s, mint } = useTheme();
   const [lift, setLift] = useState('Bench');
   const [kg, setKg] = useState('');
   const [reps, setReps] = useState('1');

@@ -9,9 +9,9 @@ import { File } from 'expo-file-system';
 import * as Speech from 'expo-speech';
 import { Feather } from '@expo/vector-icons';
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { detectWorkout, type Workout } from './session';
-import { Button, mint } from './ui';
+import { Button, useTheme } from './ui';
 
 const canSpeak = Platform.OS !== 'web' || typeof speechSynthesis !== 'undefined';
 
@@ -95,6 +95,7 @@ export function Microphone({
   children?: React.ReactNode;
 }) {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const { s, mint, inset } = useTheme();
   const [state, setState] = useState<'idle' | 'starting' | 'recording' | 'sending'>('idle');
   const [error, setError] = useState('');
 
@@ -167,7 +168,7 @@ export function Microphone({
             s.row,
             {
               alignItems: 'center',
-              backgroundColor: '#0b1319',
+              backgroundColor: inset,
               borderRadius: 24,
               paddingHorizontal: 6,
               gap: 4,
@@ -193,20 +194,20 @@ export function Microphone({
             onPress={start}
           >
             <Feather name="mic" size={19} color={mint} />
-            <Text style={s.title}>{label}</Text>
+            <Text style={[s.buttonText, { color: mint }]}>{label}</Text>
           </Pressable>
-          <Text style={s.note}>Only “Stop & send” shares audio with Sarvam.</Text>
+          <Text style={s.copy}>Only “Stop & send” shares audio with Sarvam.</Text>
         </>
       ) : state === 'recording' ? (
         <>
-          <Text style={s.note}>Listening… 25s max · Send to Sarvam</Text>
+          <Text style={s.copy}>Listening… 25s max · Send to Sarvam</Text>
           <View style={s.row}>
             <Button title="Stop & send" onPress={() => stop(true)} />
             <Button title="Discard" onPress={() => stop(false)} />
           </View>
         </>
       ) : (
-        <Text style={s.note}>{state === 'starting' ? 'Starting microphone…' : 'Processing…'}</Text>
+        <Text style={s.copy}>{state === 'starting' ? 'Starting microphone…' : 'Processing…'}</Text>
       )}
       {!!error && (
         <Text accessibilityRole="alert" style={s.error}>
@@ -218,11 +219,12 @@ export function Microphone({
 }
 
 export function Tonic({ choose, close }: { choose: (day: Workout) => void; close: () => void }) {
+  const { s, muted } = useTheme();
   const [text, setText] = useState('');
   const day = detectWorkout(text);
   return (
-    <View style={s.panel}>
-      <Text style={s.title}>TONIC / TODAY&apos;S WORKOUT</Text>
+    <View style={s.card}>
+      <Text style={s.label}>TONIC / TODAY&apos;S WORKOUT</Text>
       <Microphone onText={setText} />
       <TextInput
         style={s.input}
@@ -230,10 +232,10 @@ export function Tonic({ choose, close }: { choose: (day: Workout) => void; close
         value={text}
         onChangeText={setText}
         placeholder="Type or say your workout"
-        placeholderTextColor="#9eaab3"
+        placeholderTextColor={muted}
       />
-      {text && !day ? <Text style={s.note}>Include one workout: push, pull or legs.</Text> : null}
-      <View style={s.row}>
+      {text && !day ? <Text style={s.copy}>Include one workout: push, pull or legs.</Text> : null}
+      <View style={s.wrap}>
         <Button title="Try “Aaj legs hai”" onPress={() => setText('Aaj legs hai')} />
         {day && <Button title={`Confirm ${day}`} onPress={() => choose(day)} />}
       </View>
@@ -241,25 +243,3 @@ export function Tonic({ choose, close }: { choose: (day: Workout) => void; close
     </View>
   );
 }
-
-const s = StyleSheet.create({
-  panel: { backgroundColor: '#162329', gap: 10, padding: 18 },
-  title: { color: mint, fontWeight: '700', letterSpacing: 0.6 },
-  note: { color: '#c2ced6', lineHeight: 19 },
-  error: { color: '#ffaaaa' },
-  row: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  button: {
-    padding: 13,
-    borderRadius: 12,
-    backgroundColor: '#23383e',
-    alignItems: 'center',
-    flexGrow: 1,
-  },
-  input: {
-    color: 'white',
-    backgroundColor: '#0d1115',
-    padding: 14,
-    borderRadius: 10,
-    fontSize: 16,
-  },
-});

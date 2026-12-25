@@ -1,53 +1,78 @@
+import { createContext, useContext } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
-export const mint = '#00F19F';
-export const s = StyleSheet.create({
-  base: { flex: 1, backgroundColor: '#06090c', alignItems: 'center', justifyContent: 'center' },
-  frame: {
-    flex: 1,
-    width: '100%',
-    maxWidth: 412,
-    backgroundColor: '#0d1318',
-    overflow: 'hidden',
-  },
-  body: { padding: 16, gap: 14 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  wrap: { flexDirection: 'row', gap: 7, flexWrap: 'wrap' },
-  fill: { flex: 1 },
-  card: { padding: 16, gap: 13, backgroundColor: '#192229', borderRadius: 19 },
-  title: { fontSize: 25, fontWeight: '800', color: 'white' },
-  name: { fontSize: 17, fontWeight: '700', color: 'white' },
-  label: { fontSize: 11, fontWeight: '800', letterSpacing: 1.3, color: '#a7bbc8' },
-  copy: { fontSize: 14, color: '#c1cdd4', lineHeight: 20 },
-  avatar: {
-    height: 70,
-    width: 70,
-    borderRadius: 35,
-    backgroundColor: '#21453e',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: mint,
-  },
-  button: {
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 13,
-    backgroundColor: '#2a363f',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 44,
-  },
-  buttonText: { color: '#e6edf1', fontWeight: '700', fontSize: 14 },
-  input: {
-    backgroundColor: '#10181e',
-    color: 'white',
-    padding: 13,
-    fontSize: 16,
-    borderRadius: 11,
-  },
-  error: { color: '#ffacac', lineHeight: 20 },
-});
+function makeTheme(dark: boolean) {
+  const mint = dark ? '#00F19F' : '#006e54';
+  const ink = dark ? '#ffffff' : '#11282e';
+  const muted = dark ? '#a7bbc8' : '#50646e';
+  const onMint = dark ? '#061713' : '#ffffff';
+  const surface = dark ? '#192229' : '#ffffff';
+  const inset = dark ? '#10181e' : '#eaf0f3';
+  const tint = dark ? '#164239' : '#d4f4e9';
+  const line = dark ? '#405462' : '#b6c9d0';
+  const danger = dark ? '#ffacac' : '#b42337';
+  const chart = dark
+    ? [mint, '#ffb567', '#7bcaff', '#db9aff', '#ff859f', '#e7ea70']
+    : [mint, '#ac4900', '#1466b0', '#8542b7', '#b91e53', '#796300'];
+  const s = StyleSheet.create({
+    base: {
+      flex: 1,
+      backgroundColor: dark ? '#06090c' : '#dbe5ea',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    frame: {
+      flex: 1,
+      width: '100%',
+      maxWidth: 412,
+      backgroundColor: dark ? '#0d1318' : '#f1f5f7',
+      overflow: 'hidden',
+    },
+    body: { padding: 16, gap: 14 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    wrap: { flexDirection: 'row', gap: 7, flexWrap: 'wrap' },
+    fill: { flex: 1 },
+    card: { padding: 16, gap: 13, backgroundColor: surface, borderRadius: 19 },
+    title: { fontSize: 25, fontWeight: '800', color: ink },
+    name: { fontSize: 17, fontWeight: '700', color: ink },
+    label: { fontSize: 11, fontWeight: '800', letterSpacing: 1.3, color: muted },
+    copy: { fontSize: 14, color: dark ? '#c1cdd4' : '#394f5a', lineHeight: 20 },
+    avatar: {
+      height: 70,
+      width: 70,
+      borderRadius: 35,
+      backgroundColor: tint,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 2,
+      borderColor: mint,
+    },
+    button: {
+      paddingVertical: 12,
+      paddingHorizontal: 12,
+      borderRadius: 13,
+      backgroundColor: dark ? '#2a363f' : '#dfe9ee',
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: 44,
+    },
+    buttonText: { color: ink, fontWeight: '700', fontSize: 14 },
+    input: {
+      backgroundColor: inset,
+      color: ink,
+      padding: 13,
+      fontSize: 16,
+      borderRadius: 11,
+    },
+    error: { color: danger, lineHeight: 20 },
+  });
+  return { s, mint, dark, ink, muted, onMint, surface, inset, tint, line, danger, chart };
+}
+
+export const lightTheme = makeTheme(false);
+export const darkTheme = makeTheme(true);
+export const ThemeContext = createContext(darkTheme);
+export const useTheme = () => useContext(ThemeContext);
 
 export function Button({
   title,
@@ -60,10 +85,11 @@ export function Button({
   active?: boolean;
   disabled?: boolean;
 }) {
+  const { s, mint, onMint } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, selected: active }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
@@ -72,19 +98,20 @@ export function Button({
         { opacity: pressed || disabled ? 0.6 : 1 },
       ]}
     >
-      <Text style={[s.buttonText, active && { color: '#061713' }]}>{title}</Text>
+      <Text style={[s.buttonText, active && { color: onMint }]}>{title}</Text>
     </Pressable>
   );
 }
 
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
+  const { s, muted } = useTheme();
   return (
     <View style={{ gap: 5 }}>
       <Text style={s.copy}>{label}</Text>
       <TextInput
         style={s.input}
         accessibilityLabel={label}
-        placeholderTextColor="#93a6b1"
+        placeholderTextColor={muted}
         {...props}
       />
     </View>
@@ -104,6 +131,7 @@ export function Choices({
   selected: string[];
   pick: (item: string) => void;
 }) {
+  const { s } = useTheme();
   return (
     <View style={s.wrap}>
       {items.map((item) => (
