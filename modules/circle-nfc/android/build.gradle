@@ -3,6 +3,9 @@ plugins {
   id 'expo-module-gradle-plugin'
 }
 
+group = 'expo.modules.circlenfc'
+version = '1.0.0'
+
 android {
   namespace 'expo.modules.circlenfc'
 }
