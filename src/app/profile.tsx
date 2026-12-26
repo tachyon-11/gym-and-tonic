@@ -7,18 +7,49 @@ import { appearances, best, classify, goals, lifts, tags } from '../session';
 import { Button, Choices, Field, useTheme, toggle } from '../ui';
 import { usePreview } from '../preview';
 import { useLanguage } from '../Language';
-import { isLanguage, languages } from '../languages';
+import { deviceLocale, isLanguage, languages } from '../languages';
 
 export default function ProfileScreen() {
-  const { s, mint, muted, onMint } = useTheme();
-  const { p, update, open } = usePreview();
+  const { s, mint, muted, onMint, inset, tint } = useTheme();
+  const { p, appearance, selectAppearance, update, open } = usePreview();
   const { language, select, t } = useLanguage();
   const [languageOpen, setLanguageOpen] = useState(false);
   const [languageBusy, setLanguageBusy] = useState(false);
+  const [focusedLanguage, setFocusedLanguage] = useState('');
   const [all, setAll] = useState(false);
   const [section, setSection] = useState('');
   const [error, setError] = useState('');
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [appearanceBusy, setAppearanceBusy] = useState(false);
+  async function pickAppearance(next: typeof appearance) {
+    if (appearanceBusy || next === appearance) return;
+    setAppearanceBusy(true);
+    setError('');
+    try {
+      await selectAppearance(next);
+    } catch {
+      setError('Could not save the appearance. Try again.');
+    } finally {
+      setAppearanceBusy(false);
+    }
+  }
+  async function pickLanguage(code: string) {
+    if (languageBusy || !isLanguage(code)) return;
+    if (code === language) {
+      setLanguageOpen(false);
+      return;
+    }
+    setLanguageBusy(true);
+    setError('');
+    try {
+      await select(code);
+      setLanguageOpen(false);
+    } catch {
+      setError('Could not save the language. Try again.');
+    } finally {
+      setLanguageBusy(false);
+    }
+  }
   async function photo() {
     setError('');
     try {
@@ -115,7 +146,7 @@ export default function ProfileScreen() {
             return (
               <View key={lift} style={s.fill}>
                 <Text style={[s.title, { color: mint, fontVariant: ['tabular-nums'] }]}>
-                  {kg ? kg.toLocaleString(language, { maximumFractionDigits: 2 }) : '—'}
+                  {kg ? kg.toLocaleString(deviceLocale(language), { maximumFractionDigits: 2 }) : '—'}
                 </Text>
                 <Text style={s.copy}>{t(lift)}</Text>
               </View>
@@ -212,37 +243,42 @@ export default function ProfileScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${t('Language')} · ${languages[language]}`}
-          accessibilityState={{ expanded: languageOpen }}
+          accessibilityState={{ expanded: languageOpen, disabled: languageBusy }}
+          disabled={languageBusy}
           onPress={() => setLanguageOpen(!languageOpen)}
           style={[s.row, { minHeight: 44 }]}
         >
           <Feather name="globe" size={20} color={mint} />
-          <View style={[s.fill, { gap: 4 }]}>
-            <Text style={s.name}>{t('Language')}</Text>
-            <Text style={s.copy}>{languages[language]}</Text>
-          </View>
+          <Text style={[s.name, s.fill]}>{t('Language')}</Text>
+          <Text style={[s.copy, { flexShrink: 1 }]}>{languages[language]}</Text>
           <Feather name={languageOpen ? 'chevron-up' : 'chevron-down'} size={20} color={muted} />
         </Pressable>
         {languageOpen && (
           <>
-            <Text style={s.copy}>{t('Changes app text and AI replies on this device.')}</Text>
-            <View style={s.wrap}>
+            <View accessibilityLabel={t('Language')} accessibilityRole="radiogroup" style={{ backgroundColor: inset, borderRadius: 12, padding: 4 }}>
               {Object.entries(languages).map(([code, name]) => (
-                <Button key={code} title={name} selected={code === language} disabled={languageBusy}
-                  onPress={async () => {
-                    if (!isLanguage(code) || code === language) return;
-                    setLanguageBusy(true);
-                    setError('');
-                    try {
-                      await select(code);
-                    } catch {
-                      setError('Could not save the language. Try again.');
-                    } finally {
-                      setLanguageBusy(false);
-                    }
-                  }} />
+                <Pressable
+                  key={code}
+                  accessibilityRole="radio"
+                  accessibilityLabel={name}
+                  aria-checked={code === language}
+                  disabled={languageBusy}
+                  onPress={() => void pickLanguage(code)}
+                  onFocus={() => setFocusedLanguage(code)}
+                  onBlur={() => setFocusedLanguage('')}
+                  style={({ pressed }) => [
+                    s.row,
+                    { minHeight: 44, paddingHorizontal: 12, borderRadius: 8 },
+                    (pressed || code === language) && { backgroundColor: tint },
+                    focusedLanguage === code && { outlineColor: mint, outlineWidth: 2, outlineStyle: 'solid' },
+                  ]}
+                >
+                  <Text style={[s.buttonText, s.fill]}>{name}</Text>
+                  {code === language && <Feather accessible={false} name="check" size={18} color={mint} />}
+                </Pressable>
               ))}
             </View>
+            <Text style={s.copy}>{t('Changes app text and AI replies on this device.')}</Text>
           </>
         )}
       </View>
@@ -252,13 +288,14 @@ export default function ProfileScreen() {
           <Text accessibilityRole="header" aria-level={2} style={s.name}>{t('Appearance')}</Text>
         </View>
         <View style={[s.row, { alignItems: 'stretch' }]}>
-          {appearances.map((appearance) => (
+          {appearances.map((option) => (
             <Button
-              key={appearance}
+              key={option}
               style={s.fill}
-              title={appearance}
-              selected={(p.appearance ?? 'System') === appearance}
-              onPress={() => update({ appearance })}
+              title={option}
+              selected={appearance === option}
+              disabled={appearanceBusy}
+              onPress={() => void pickAppearance(option)}
             />
           ))}
         </View>

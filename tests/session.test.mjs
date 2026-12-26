@@ -210,10 +210,10 @@ import { lastSet, progressRange, weeklyStats } from '../src/stats.ts';
 
 test('rolling presets include today and handle leap years and short months', () => {
   const now = new Date(2024, 2, 31, 12);
-  assert.deepEqual(progressRange('Last week', now).start, new Date(2024, 2, 25));
+  assert.deepEqual(progressRange('Last 7 days', now).start, new Date(2024, 2, 25));
   assert.deepEqual(progressRange('Last 4 weeks', now).start, new Date(2024, 2, 4));
   assert.deepEqual(progressRange('Last month', now).start, new Date(2024, 2, 1));
-  assert.equal(progressRange('Last week', now).end.getTime(), now.getTime());
+  assert.equal(progressRange('Last 7 days', now).end.getTime(), now.getTime());
 });
 
 test('custom ranges include both local days and clip partial weeks for runs and sets', () => {

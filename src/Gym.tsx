@@ -4,15 +4,17 @@ import { router } from 'expo-router';
 import QRCode from 'react-native-qrcode-svg';
 import { usePreview } from './preview';
 import { useLanguage } from './Language';
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Image,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
+  useWindowDimensions,
   View,
   type ImageSourcePropType,
 } from 'react-native';
@@ -56,23 +58,34 @@ export function Portrait({ person, demo }: { person: Partner; demo: boolean }) {
 }
 
 export function BottomSheet({
+  title,
   children,
   close,
   footer,
   centered = false,
 }: {
+  title: string;
   children: ReactNode;
   close: () => void;
   footer?: ReactNode;
   centered?: boolean;
 }) {
   const { surface, line, ink, scrim } = useTheme();
+  const { t } = useLanguage();
   const safe = useSafeAreaInsets();
-  return (
-    <Modal transparent animationType={centered ? 'fade' : 'slide'} onRequestClose={close}>
-      <View style={{ flex: 1, justifyContent: centered ? 'center' : 'flex-end', paddingHorizontal: centered ? 16 : 0 }}>
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    element.showModal();
+    return () => element.close();
+  }, []);
+  const content = (
+      <View style={{ flex: 1, justifyContent: centered ? 'center' : 'flex-end', paddingHorizontal: centered ? 16 : 0 }} accessibilityViewIsModal>
         <Pressable
-          accessibilityLabel="Dismiss"
+          accessible={false}
+          tabIndex={-1}
+          importantForAccessibility="no"
           onPress={close}
           style={[StyleSheet.absoluteFill, { backgroundColor: scrim }]}
         />
@@ -102,7 +115,7 @@ export function BottomSheet({
           )}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Close"
+            accessibilityLabel={t('Close')}
             onPress={close}
             style={{
               position: 'absolute',
@@ -118,6 +131,7 @@ export function BottomSheet({
             <Feather name="x" color={ink} size={22} />
           </Pressable>
           <ScrollView
+            style={{ flexShrink: 1, minHeight: 0 }}
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
             contentContainerStyle={{
@@ -132,6 +146,7 @@ export function BottomSheet({
           {footer && (
             <View
               style={{
+                flexShrink: 0,
                 paddingHorizontal: 20,
                 paddingTop: 8,
                 paddingBottom: Math.max(20, safe.bottom + 12),
@@ -142,6 +157,53 @@ export function BottomSheet({
           )}
         </View>
       </View>
+  );
+  if (Platform.OS === 'web') return (
+    <dialog
+      ref={dialog}
+      aria-label={title}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        } else if (event.key === 'Tab') {
+          const element = event.currentTarget;
+          const controls = Array.from(element.querySelectorAll<HTMLElement>(
+            'button, input, textarea, select, a[href], [tabindex]',
+          )).filter((control) =>
+            control.tabIndex >= 0 && !control.matches(':disabled, [aria-disabled="true"]') &&
+            control.getClientRects().length > 0,
+          );
+          const [first] = controls;
+          const last = controls.at(-1);
+          if (first && last && element.ownerDocument.activeElement === (event.shiftKey ? first : last)) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
+          }
+        }
+      }}
+      style={{
+        width: '100%',
+        height: '100%',
+        maxWidth: 'none',
+        maxHeight: 'none',
+        margin: 'auto',
+        padding: 0,
+        border: 0,
+        background: 'transparent',
+      }}
+    >
+      <View style={StyleSheet.absoluteFill}>{content}</View>
+    </dialog>
+  );
+  return (
+    <Modal transparent animationType={centered ? 'fade' : 'slide'} onRequestClose={close}>
+      {content}
     </Modal>
   );
 }
@@ -161,6 +223,7 @@ export function Roster({
 }) {
   const { s, mint, muted, inset } = useTheme();
   const { t } = useLanguage();
+  const { width } = useWindowDimensions();
   const [filter, setFilter] = useState<Filter>('Everyone');
   const people = filterRoster(members, filter, hidden);
   return (
@@ -176,6 +239,7 @@ export function Roster({
               {
                 paddingHorizontal: 4,
                 flexGrow: 1,
+                flexBasis: width < 360 ? '45%' : 0,
                 minHeight: 44,
                 minWidth: 44,
                 maxWidth: '100%',
@@ -187,7 +251,7 @@ export function Roster({
               pressed && { backgroundColor: inset },
             ]}
           >
-            <Text style={[s.buttonText, { color: filter === label ? mint : muted }]}>
+            <Text style={[s.buttonText, { color: filter === label ? mint : muted, textAlign: 'center' }]}>
               {t(label === 'Everyone' ? 'All' : label === 'Alternates' ? 'Take turns' : label)}
             </Text>
           </Pressable>
@@ -355,16 +419,17 @@ export function Gym({ venueName, findPeople = false }: { venueName: string; find
   const [modes, setModes] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [next, setNext] = useState('');
+  const availability = visible ? status(modes).split(' · ').map(t).join(' · ') : t('Hidden');
   return (
     <>
       {!findPeople && <Miniature scene="Around" />}
       <View>
         <Text accessibilityRole="header" style={s.name}>
-          {venueName} · {demoPeople.length} here
+          {venueName} · {t('{count} here').replace('{count}', String(demoPeople.length))}
         </Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${t('My availability')} · ${t(visible ? status(modes) : 'Hidden')}`}
+          accessibilityLabel={`${t('My availability')} · ${availability}`}
           onPress={() => edit(true)}
           style={({ pressed }) => [
             s.row,
@@ -375,7 +440,7 @@ export function Gym({ venueName, findPeople = false }: { venueName: string; find
           <Text style={[s.buttonText, s.fill]}>{t('My availability')}</Text>
           <View style={[s.row, { flexShrink: 1 }]}>
             <Text style={[s.buttonText, { color: mint, flexShrink: 1 }]}>
-              {t(visible ? status(modes) : 'Hidden')}
+              {availability}
             </Text>
             <Feather name="chevron-down" size={17} color={mint} />
           </View>
@@ -384,7 +449,7 @@ export function Gym({ venueName, findPeople = false }: { venueName: string; find
           <Text style={s.copy}>{note.trim()}</Text>
         )}
         {visible && !modes.includes('Solo') && !!next.trim() && (
-          <Text style={s.copy}>Up next · {next.trim()}</Text>
+          <Text style={s.copy}>{t('Up next')} · {next.trim()}</Text>
         )}
         {findPeople && (
           <Text style={s.copy}>{t('Choose a profile to practise adding a partner.')}</Text>
@@ -394,7 +459,7 @@ export function Gym({ venueName, findPeople = false }: { venueName: string; find
         </View>
       </View>
       {selected && pairing ? (
-        <BottomSheet key={pairing} close={() => setPairing(undefined)}>
+        <BottomSheet key={pairing} title={t('Add partner')} close={() => setPairing(undefined)}>
           <View style={[s.row, { paddingRight: 40 }]}>
             <Portrait person={selected} demo />
             <View style={s.fill}>
@@ -448,6 +513,7 @@ export function Gym({ venueName, findPeople = false }: { venueName: string; find
       ) : (
         selected && (
           <BottomSheet
+            title={selected.name}
             close={() => select(undefined)}
             footer={
               demoFriends.includes(selected.id) ? (
@@ -462,8 +528,12 @@ export function Gym({ venueName, findPeople = false }: { venueName: string; find
         )
       )}
       {editing && (
-        <BottomSheet close={() => edit(false)}>
-          <Text style={s.title}>{t('My availability')}</Text>
+        <BottomSheet
+          title={t('My availability')}
+          close={() => edit(false)}
+          footer={<Button title="Done" active onPress={() => edit(false)} />}
+        >
+          <Text accessibilityRole="header" style={[s.title, { paddingEnd: 40 }]}>{t('My availability')}</Text>
           {['Visible', ...Object.keys(labels)].map((mode) => {
             const active =
               mode === 'Visible'
@@ -496,7 +566,6 @@ export function Gym({ venueName, findPeople = false }: { venueName: string; find
           {visible && !modes.includes('Solo') && (
             <Field label="Up next" maxLength={64} value={next} onChangeText={setNext} />
           )}
-          <Button title="Done" active onPress={() => edit(false)} />
         </BottomSheet>
       )}
     </>

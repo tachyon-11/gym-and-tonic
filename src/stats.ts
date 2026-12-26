@@ -2,7 +2,7 @@ import type { Entry, Run } from './session';
 import { exerciseCatalog } from './sets.ts';
 
 export const muscles = ['Chest', 'Shoulders', 'Arms', 'Core', 'Legs', 'Back'];
-export const presets = ['Last week', 'Last 4 weeks', 'Last month'] as const;
+export const presets = ['Last 7 days', 'Last 4 weeks', 'Last month'] as const;
 export type Period = (typeof presets)[number] | { from: string; to: string };
 
 export function progressRange(period: Period, today = new Date()) {
@@ -22,8 +22,8 @@ export function progressRange(period: Period, today = new Date()) {
     to.setHours(23, 59, 59, 999);
     return { start: from, end: to < today ? to : today };
   }
-  if (period === 'Last week' || period === 'Last 4 weeks') {
-    start.setDate(start.getDate() - (period === 'Last week' ? 6 : 27));
+  if (period === 'Last 7 days' || period === 'Last 4 weeks') {
+    start.setDate(start.getDate() - (period === 'Last 7 days' ? 6 : 27));
   } else {
     const lastDay = new Date(start.getFullYear(), start.getMonth(), 0);
     start.setMonth(start.getMonth() - 1, Math.min(start.getDate(), lastDay.getDate()) + 1);

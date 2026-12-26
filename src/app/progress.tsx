@@ -227,7 +227,7 @@ export default function ProgressScreen() {
     });
   const first = label(range.start);
   const last = label(range.end);
-  const title = typeof period === 'string' ? period : first === last ? first : `${first} – ${last}`;
+  const title = typeof period === 'string' ? t(period) : first === last ? first : `${first} – ${last}`;
   const valid = custom && progressRange(custom, today);
   const { buckets, volume, sets, distribution, unassigned } = weeklyStats(
     p.history,

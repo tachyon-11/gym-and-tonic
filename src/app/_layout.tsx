@@ -18,7 +18,7 @@ import { circleMobile } from '../circleLocation';
 import { StatusBar } from 'expo-status-bar';
 import { Slot, router, usePathname } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { sample, type Profile } from '../session';
+import { appearances, sample, type Profile } from '../session';
 import { PreviewContext, routinesFor, type Panel, type SessionDraft } from '../preview';
 import { Sheet } from '../Sheet';
 import { recapKey, savedSessions, shortSummary, summaryInput, type Session } from '../history';
@@ -34,12 +34,7 @@ import { FirstVisit } from '../FirstVisit';
 import { NearbyVenuePrompt } from '../NearbyVenuePrompt';
 
 const tabs = [
-  [
-    'Around',
-    '/',
-    require('../../assets/brand/around-outline.png'),
-    require('../../assets/brand/around-active.png'),
-  ],
+  ['Around', '/'],
   ['Circle', '/circle'],
   [
     'Train',
@@ -101,6 +96,7 @@ function App({
   const tonicRequest = useTonicRequest();
   const { width } = useWindowDimensions();
   const storageKey = account ? `gym-tonic.owner.v1.${account.uid}` : 'gym-tonic.profile.v1';
+  const appearanceKey = `${storageKey}.appearance`;
   const path = usePathname();
   const inTrain = training.some(([, url]) => path === url);
   const currentTab = inTrain ? '/train' : path === '/partners' ? '/' : path;
@@ -109,8 +105,10 @@ function App({
     demoMode ? demoProfile() : { ...sample, name: account?.name || 'Member', history: [] },
   );
   const [p, setProfile] = useState(saved);
+  const [appearancePreference, setAppearancePreference] = useState<Profile['appearance']>();
+  const appearance = appearancePreference ?? p.appearance ?? 'System';
   const scheme = useColorScheme();
-  const dark = p.appearance === 'Dark' || (p.appearance !== 'Light' && scheme !== 'light');
+  const dark = appearance === 'Dark' || (appearance === 'System' && scheme !== 'light');
   const theme = dark ? darkTheme : lightTheme;
   const { s, mint, surface, line, muted, tint } = theme;
   const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'failed'>(
@@ -153,8 +151,8 @@ function App({
   const dirty = saved !== p;
   useEffect(() => {
     if (demoMode) return;
-    AsyncStorage.getItem(storageKey)
-      .then((raw) => {
+    Promise.all([AsyncStorage.getItem(storageKey), AsyncStorage.getItem(appearanceKey)])
+      .then(([raw, storedAppearance]) => {
         const profile: Profile = raw
           ? JSON.parse(raw)
           : account
@@ -185,6 +183,9 @@ function App({
               };
         // Old browser previews stored seeded records alongside user-created lifts.
         if (!account) profile.history = profile.history.filter((entry) => entry.date !== 'Demo');
+        const preference = appearances.find((item) => item === storedAppearance);
+        if (storedAppearance !== null && !preference) setError('Could not read the appearance setting. Choose it again in Profile.');
+        setAppearancePreference(preference);
         setSaved(profile);
         setProfile(profile);
         setStatus('ready');
@@ -193,7 +194,11 @@ function App({
         setStatus('failed');
         setError('Could not read local profile. Check storage and reload.');
       });
-  }, [account, storageKey, demoMode]);
+  }, [account, storageKey, appearanceKey, demoMode]);
+  async function selectAppearance(next: NonNullable<Profile['appearance']>) {
+    if (!demoMode) await AsyncStorage.setItem(appearanceKey, next);
+    setAppearancePreference(next);
+  }
   const [synced, setSynced] = useState(-1);
   useEffect(() => {
     const listener = AppState.addEventListener('change', (value) => {
@@ -337,6 +342,8 @@ function App({
         value={{
           p,
           saved,
+          appearance,
+          selectAppearance,
           token: account?.token,
           demoMode,
           demoFriends,
@@ -372,7 +379,7 @@ function App({
               importantForAccessibility={panel ? 'no-hide-descendants' : 'auto'}
               pointerEvents={panel ? 'none' : 'auto'}
             >
-              <View style={[s.row, { paddingHorizontal: 20, paddingVertical: 6 }]}>
+              <View style={[s.row, { minHeight: 60, paddingHorizontal: 20, paddingVertical: 6 }]}>
                 {title === 'Around' ? (
                   <View style={s.fill}>
                     <Wordmark />
@@ -392,14 +399,27 @@ function App({
                     onPress={toggleDemo}
                     style={[s.row, { minHeight: 48, gap: 6, maxWidth: '44%' }]}
                   >
-                    <Feather name={demoMode ? 'check-square' : 'square'} size={17} color={mint} />
-                    <Text style={[s.copy, { flexShrink: 1, color: mint }]}>{t('Demo mode')}</Text>
+                    <Feather
+                      name={demoMode ? 'check-square' : 'square'}
+                      size={17}
+                      color={mint}
+                      style={{ flexShrink: 0 }}
+                    />
+                    <Text style={[s.copy, { flexShrink: 1, minWidth: 0, color: mint }]}>
+                      {t('Demo mode')}
+                    </Text>
                   </Pressable>
                 )}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('Profile')}
-                  style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+                  style={{
+                    width: 44,
+                    height: 44,
+                    flexShrink: 0,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
                   onPress={() => router.navigate('/profile')}
                 >
                   {p.photo ? (
@@ -580,8 +600,8 @@ function App({
                         onPress={() => router.navigate(url)}
                       >
                         <View style={{ width: 40, height: 28, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? tint : undefined }}>
-                          {title === 'Circle' ? (
-                            <Feather accessible={false} name="users" size={24} color={color} />
+                          {title === 'Circle' || title === 'Around' ? (
+                            <Feather accessible={false} name={title === 'Around' ? 'map-pin' : 'users'} size={24} color={color} />
                           ) : (
                             <Image
                               accessible={false}

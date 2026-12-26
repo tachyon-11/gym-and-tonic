@@ -14,7 +14,7 @@ import { Button, useTheme } from './ui';
 
 import { apiBase } from './backend';
 import { useLanguage } from './Language';
-import type { Language } from './languages';
+import { deviceLocale, type Language } from './languages';
 
 const canSpeak = Platform.OS !== 'web' || typeof speechSynthesis !== 'undefined';
 
@@ -99,7 +99,7 @@ export function useSpokenReply(text: string, notify: (message: string) => void) 
       notify('Bulbul unavailable. Using device voice.');
       stop = () => void Speech.stop();
       Speech.speak(text, {
-        language,
+        language: deviceLocale(language),
         onError: unavailable,
       });
     }

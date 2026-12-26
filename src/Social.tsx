@@ -10,6 +10,7 @@ import { demoPartnerSessions, demoPeople } from './roster';
 import { circleProfileLimits, post, type CircleProfile, type Partner } from './LiveGymSession';
 import { usePreview } from './preview';
 import { useLanguage } from './Language';
+import { deviceLocale } from './languages';
 import { Button, Field, useTheme } from './ui';
 
 export function Social({ circle = false, venue, findPeople = false }: { circle?: boolean; venue?: Zone; findPeople?: boolean }) {
@@ -208,7 +209,7 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
       )}
       {editingProfile && token && <CircleProfileSheet token={token} close={() => editProfile(false)} />}
       {pendingRemoval && (
-        <BottomSheet centered close={() => confirmRemoval(undefined)}>
+        <BottomSheet title={t('Remove training partner?')} centered close={() => confirmRemoval(undefined)}>
           <Text accessibilityRole="header" style={[s.name, { paddingRight: 36 }]}>
             {t('Remove training partner?')}
           </Text>
@@ -228,7 +229,7 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
         </BottomSheet>
       )}
       {member && (
-        <BottomSheet close={() => showProfile('')}>
+        <BottomSheet title={member.name} close={() => showProfile('')}>
           <View style={[s.row, { paddingRight: 36 }]}>
             <Portrait person={member} demo={demoMode} />
             <View style={[s.fill, { gap: 4 }]}>
@@ -249,7 +250,7 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
                     <View key={daysAgo}>
                       <Text style={s.buttonText}>{t(title)}</Text>
                       <Text style={s.copy}>
-                        {date.toLocaleDateString(language, { day: 'numeric', month: 'short', year: 'numeric' })}
+                        {date.toLocaleDateString(deviceLocale(language), { day: 'numeric', month: 'short', year: 'numeric' })}
                       </Text>
                     </View>
                   );
@@ -311,7 +312,7 @@ function CircleProfileSheet({ token, close }: { token: () => Promise<string>; cl
   }
 
   return (
-    <BottomSheet close={saving ? () => {} : close}>
+    <BottomSheet title={t('Edit my Circle profile')} close={saving ? () => {} : close}>
       <Text style={[s.title, { paddingRight: 36 }]}>{t('Edit my Circle profile')}</Text>
       <Text style={s.copy}>
         {t('Only your training partners can see these details, even when you’re hidden in Around. Leave fields blank to stop sharing them.')}

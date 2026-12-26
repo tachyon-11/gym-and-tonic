@@ -192,8 +192,8 @@ phone, start Expo with `npm start -- --lan` on a trusted network instead.
 
 Tap the avatar for Profile. Bench, Squat and Deadlift records update from
 saved workouts. Edit routine and manual record editing remain previews.
-Profile → Appearance previews System (default), Light or Dark across the
-app. Save profile to keep it locally or Discard to restore the previous theme.
+Profile → Appearance applies System, Light or Dark immediately and saves
+the choice on this device without saving other profile edits.
 Light and Dark use the same layout and Outfit headings. Solid mint buttons
 mark primary actions; a tinted fill and mint outline mark selected options.
 Rebuild existing Android development clients for automatic system appearance.
@@ -321,15 +321,15 @@ and runs, newest first. New logs include optional session IDs and details
 on existing history or run records. Older workout sets are grouped by timestamp.
 Sample lifts and drafts never appear here. Backdated sessions show the day only.
 
-AI recap defaults on for strength workouts and off for runs. Turn it off
-before finishing to skip sending data for a recap. After saving, the proxy
+AI recap is off by default. Turn it on next to Finish to request a strength
+recap, or beside the review action for a run. After saving, the proxy
 sends metrics, exercise names, any comments and an optional comparison
 with last week's best reps for the same lift and weight
 to Sarvam, not the profile, place or session title. Recaps are cached separately
 on the device. If unavailable, open the session to retry without saving again.
 
 Progress defaults to the last 4 weeks (28 days including today).
-Tap the period beside Progress for a rolling week, 4 weeks, 1 month,
+Tap the period beside Progress for the last 7 days, 4 weeks, 1 month,
 or inclusive custom dates. Charts group the selected days into Monday–Sunday
 weeks, with partial weeks at the edges. Volume is kg × reps; muscle distribution
 assigns each recognized exercise to one primary group. Exercise trends show
@@ -365,14 +365,16 @@ The proxy uses `saaras:v4` in translate mode for English transcripts and
 Ask coach → Speak to Tonic transcribes a question; Send to coach includes
 recent conversation, goal tags, split and active exercises. Coach questions
 use Saaras transcription to preserve the spoken language. Profile → Language
-sets English, Hindi, Kannada, Telugu or Marathi for this device. App navigation
+sets English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia,
+Punjabi, Tamil or Telugu for this device. App navigation
 and common controls use bundled translations; untranslated copy falls back to
 English. Existing session names, notes and saved AI replies are not rewritten.
 The local proxy uses `mayura:v1` to localize new AI replies and to translate
 typed workout instructions when you choose Translate for set entry. Review
 the resulting transcript and draft before saving; speech logging still uses
 Saaras directly. Spoken Coach replies use `bulbul:v4-flash` with the selected
-locale, falling back to device speech if unavailable. The hosted Android backend
+locale, falling back to device speech if unavailable. Sarvam's REST translate
+and speech APIs use `od-IN` for Odia. The hosted Android backend
 must honor the validated `X-Tonic-Language` locale on `/api/tonic/*` and the
 separate `/api/voice` logger, and implement `POST /api/tonic/translate`
 (`{"text":"..."}` → `{"transcript":"..."}`) before offering AI language parity.

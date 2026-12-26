@@ -1,7 +1,7 @@
 import { type ComponentRef, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Microphone, useTonicRequest, useSpokenReply } from './Tonic';
 import { useLanguage } from './Language';
-import { languages } from './languages';
+import { indicText, languages } from './languages';
 import { Equipment } from './Equipment';
 import { ExerciseThumbnail } from './ExerciseThumbnail';
 import { LiveGym } from './LiveGym';
@@ -300,7 +300,6 @@ function VoiceDock({ onText, close }: { onText: (text: string) => void; close: (
   );
 }
 
-const indicText = /[\u0900-\u097f\u0c00-\u0cff]/;
 
 function parseTranscript(value: string, allowRoutine: boolean) {
   const { name, body: text } = allowRoutine ? routineTranscript(value) : { name: undefined, body: value };
@@ -583,7 +582,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
     );
     return () => { cancelled = true; };
   }, [locate]);
-  const [summarize, setSummarize] = useState(true);
+  const [summarize, setSummarize] = useState(false);
   const [runRecap, setRunRecap] = useState(false);
   const finishing = useRef(false);
   const dirty =
@@ -705,6 +704,18 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
     );
     if (!saved) finishing.current = false;
   }
+  const recapChoice = (
+    <View style={s.row}>
+      <Text style={[s.copy, s.fill]}>
+        {t('AI recap · Send metrics and exercise notes to Sarvam after saving')}
+      </Text>
+      <Switch
+        accessibilityLabel={t('AI RECAP')}
+        value={running ? runRecap : summarize}
+        onValueChange={running ? setRunRecap : setSummarize}
+      />
+    </View>
+  );
   const content = (
     <>
       {workout && !demoMode && <LiveGym p={p} token={token} workoutNearby />}
@@ -970,16 +981,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
       )}
       {(title === 'Workout' || title === 'Log session') && (
         <>
-          <View style={s.row}>
-            <Text style={[s.copy, s.fill]}>
-              {t('AI recap · Send metrics and exercise notes to Sarvam after saving')}
-            </Text>
-            <Switch
-              accessibilityLabel={t('AI RECAP')}
-              value={running ? runRecap : summarize}
-              onValueChange={running ? setRunRecap : setSummarize}
-            />
-          </View>
+          {!workout && recapChoice}
           {workout ? <Button title="Cancel workout" onPress={cancel} /> : <>
           {!!(error || saveError) && <Text accessibilityRole="alert" style={s.error}>{error || saveError}</Text>}
           <Button
@@ -1032,6 +1034,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
               onPress={() => log()}
             />}
           </View>
+          {!end && recapChoice}
           <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'space-between' }]}>
             <WorkoutClock start={start} end={end} />
             {!end && restEntry === undefined && (

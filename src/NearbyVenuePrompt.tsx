@@ -89,7 +89,7 @@ export function NearbyVenuePrompt({
       });
     };
     return (
-      <BottomSheet close={dismiss}>
+      <BottomSheet title={t('Ready for today?')} close={dismiss}>
         <View style={{ gap: 8, paddingRight: 44 }}>
           <View style={s.row}>
             <Feather name="map-pin" size={16} color={mint} />

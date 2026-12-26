@@ -67,6 +67,8 @@ type Preview = {
   token?: () => Promise<string>;
   p: Profile;
   saved: Profile;
+  appearance: NonNullable<Profile['appearance']>;
+  selectAppearance: (appearance: NonNullable<Profile['appearance']>) => Promise<void>;
   showSession: (session: Session) => void;
   summaries: Record<string, { text?: string; error?: string }>;
   summarize: (session: Session) => void;
