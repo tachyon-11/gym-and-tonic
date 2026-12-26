@@ -2,9 +2,13 @@ import { type ComponentRef, type ReactNode, useEffect, useLayoutEffect, useRef, 
 import { Microphone, tonicRequest, useSpokenReply } from './Tonic';
 import { Equipment } from './Equipment';
 import { ExerciseThumbnail } from './ExerciseThumbnail';
+import { LiveGym } from './LiveGym';
 import { uuid } from 'expo';
+import { useAudioPlayer } from 'expo-audio';
 import * as Location from 'expo-location';
 import { SessionDetails } from './SessionDetails';
+import { circleFix, circleMobile, preciseCirclePermission } from './circleLocation';
+import { nearbyVenues } from './circleVenues';
 import { clock, type Session } from './history';
 import { lastSet } from './stats';
 import { changedRoutine, exercises, mergeSets, parseSets, parseWorkout, routineTranscript, validSet, workoutTemplate, type SetRow } from './sets';
@@ -58,8 +62,11 @@ function RecordEditor() {
 const emptySet = { kg: '', reps: '' };
 const defaults = [emptySet, emptySet, emptySet];
 const example = 'Bench press 3 sets 10, 9, 12 with 25 kg, then shoulder press 2 sets of 8 at 15 kg';
+type Rest = { move: string; set: SetRow; startedAt: number };
 const setStyles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  setRow: { borderWidth: 1, borderColor: 'transparent', borderRadius: 12 },
+  restRow: { minHeight: 44, paddingHorizontal: 12, borderRadius: 12 },
   number: { width: 30 },
   cell: { width: 0, minWidth: 0, flex: 1, paddingHorizontal: 6 },
   action: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
@@ -73,6 +80,8 @@ function Exercise({
   note,
   onNote,
   onRest,
+  rest,
+  editRest,
 }: {
   name: string;
   sets: SetRow[];
@@ -80,7 +89,9 @@ function Exercise({
   setSets: (sets: SetRow[]) => void;
   note?: string;
   onNote?: (note: string | undefined) => void;
-  onRest?: (until: number) => void;
+  onRest?: (set: SetRow) => void;
+  rest?: Rest & { until: number };
+  editRest: () => void;
 }) {
   const { s, mint, muted, danger } = useTheme();
   const { p, token } = usePreview();
@@ -88,7 +99,9 @@ function Exercise({
   const [invalid, setInvalid] = useState('');
   function edit(index: number, patch: Partial<SetRow>) {
     setInvalid('');
-    setSets(sets.map((set, i) => (i === index ? { ...set, ...patch } : set)));
+    const next = { ...sets[index], ...patch };
+    setSets(sets.map((set, i) => (i === index ? next : set)));
+    return next;
   }
   return (
     <View style={s.card}>
@@ -129,9 +142,10 @@ function Exercise({
         const suggested = !!onRest && !set.kg && !set.reps;
         const kgValue = suggested ? kgHint : set.kg;
         const repsValue = suggested ? repsHint : set.reps;
+        const resting = rest?.set === set;
         return (
           <View key={i} style={{ gap: 6 }}>
-            <View style={setStyles.row}>
+            <View style={[setStyles.row, setStyles.setRow, resting && { borderColor: mint }]}>
               <Text style={[s.copy, setStyles.number]}>{i + 1}</Text>
               <TextInput
                 accessibilityLabel={`${name} set ${i + 1} kg`}
@@ -170,7 +184,6 @@ function Exercise({
                   onPress={() => {
                     if (set.checked) {
                       edit(i, { checked: false });
-                      onRest(0);
                       return;
                     }
                     const values = { kg: kgValue, reps: repsValue };
@@ -178,8 +191,7 @@ function Exercise({
                       setInvalid(`Check the values for set ${i + 1}.`);
                       return;
                     }
-                    edit(i, { ...values, checked: true });
-                    onRest(Date.now() + 60000);
+                    onRest(edit(i, { ...values, checked: true }));
                   }}
                 >
                   <Feather
@@ -190,6 +202,7 @@ function Exercise({
                 </Pressable>
               )}
             </View>
+            {resting && <RestCountdown key={rest.until} until={rest.until} edit={editRest} />}
           </View>
         );
       })}
@@ -289,24 +302,61 @@ function parseTranscript(value: string, allowRoutine: boolean) {
   return { name, named, unnamed: text && !named ? parseSets(text) : undefined };
 }
 
-function WorkoutClock({ start, end, rest }: { start: number; end?: number; rest: number }) {
-  const { s, mint } = useTheme();
+function RestCountdown({ until, edit }: { until: number; edit: () => void }) {
+  const { s, mint, tint } = useTheme();
+  const player = useAudioPlayer(require('../assets/rest-countdown.wav'));
+  const [remaining, setRemaining] = useState(() => Math.ceil((until - Date.now()) / 1000));
+  useEffect(() => {
+    const tick = setInterval(() => {
+      const seconds = Math.ceil((until - Date.now()) / 1000);
+      setRemaining(seconds);
+      if (seconds <= 0) clearInterval(tick);
+    }, 250);
+    const cueAt = until - 3000;
+    const cue = cueAt >= Date.now() ? setTimeout(() => {
+      if (AppState.currentState !== 'active' || Date.now() >= until - 2000) return;
+      try {
+        player.play();
+      } catch {
+        console.warn('Could not play the rest countdown.');
+      }
+    }, cueAt - Date.now()) : undefined;
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' && player.playing) player.pause();
+    });
+    return () => {
+      clearInterval(tick);
+      clearTimeout(cue);
+      listener.remove();
+    };
+  }, [player, until]);
+  return remaining > 0 ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Rest: ${remaining} seconds remaining. Edit duration`}
+      onPress={edit}
+      style={[s.row, setStyles.restRow, { backgroundColor: tint }]}
+    >
+      <Feather name="clock" size={16} color={mint} />
+      <Text style={[s.buttonText, s.fill, { color: mint }]}>Rest</Text>
+      <Text style={[s.buttonText, { color: mint, fontVariant: ['tabular-nums'] }]}>{remaining}s</Text>
+      <Feather name="edit-2" size={14} color={mint} />
+    </Pressable>
+  ) : null;
+}
+
+function WorkoutClock({ start, end }: { start: number; end?: number }) {
+  const { s } = useTheme();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (end) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [end]);
-  const remaining = Math.min(60, Math.ceil((rest - now) / 1000));
   return (
-    <View style={s.row}>
-      <Text style={[s.copy, { fontVariant: ['tabular-nums'] }]}>
-        Workout · {clock(Math.max(0, Math.floor(((end ?? now) - start) / 1000)))}
-      </Text>
-      {!end && remaining > 0 && (
-        <Text style={[s.buttonText, { color: mint }]}>Rest · {remaining}s</Text>
-      )}
-    </View>
+    <Text style={[s.copy, { fontVariant: ['tabular-nums'] }]}>
+      Workout · {clock(Math.max(0, Math.floor(((end ?? now) - start) / 1000)))}
+    </Text>
   );
 }
 
@@ -314,7 +364,22 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
   const { s, mint, muted, ink, inset } = useTheme();
   const workout = title === 'Workout';
   const [start] = useState(Date.now);
-  const [rest, setRest] = useState(0);
+  const [rest, setRest] = useState<Rest>();
+  const [restSeconds, setRestSeconds] = useState(60);
+  const [restEntry, setRestEntry] = useState<string>();
+  const restDuration = Number(restEntry);
+  const restValid = /^\d+$/.test(restEntry ?? '') && restDuration >= 3 && restDuration <= 600;
+  const restUntil = rest ? rest.startedAt + restSeconds * 1000 : 0;
+  useEffect(() => {
+    if (!rest) return;
+    const expiry = setTimeout(() => {
+      setRest((current) => current === rest ? undefined : current);
+    }, Math.max(0, restUntil - Date.now()));
+    return () => clearTimeout(expiry);
+  }, [rest, restUntil]);
+  function keepRest(move: string, sets: SetRow[]) {
+    setRest((current) => current?.move === move && !sets.includes(current.set) ? undefined : current);
+  }
   const [renaming, setRenaming] = useState(false);
   const [notes, setNotes] = useState<Record<string, string | undefined>>({});
   const { p, update, token, finishWorkout, saveRoutine, saving, saveError } = usePreview();
@@ -335,6 +400,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
       setPrompt('');
       setPrevious(undefined);
       setFilled('');
+      if (rest && !selection.includes(rest.move)) setRest(undefined);
       setMoves(selection);
     }
     setSelection(undefined);
@@ -449,6 +515,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
     setNotes(updatedNotes);
     setActiveMove(active);
     setMoves([...new Set([...moves, ...Object.keys(next)])]);
+    if (rest) keepRest(rest.move, filledRows[rest.move] ?? []);
     setRows(filledRows);
     setSelection(undefined);
     setPrompt('');
@@ -462,7 +529,22 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
   const [error, setError] = useState('');
   const [name, setName] = useState(initial?.name ?? '');
   const [place, setPlace] = useState<string | null>();
-  const locate = Platform.OS !== 'web' && (title === 'Workout' || title === 'Log session');
+  useEffect(() => {
+    if (!workout || !circleMobile) return;
+    let stopped = false;
+    void preciseCirclePermission(false).then(async (allowed) => {
+      if (!allowed || stopped || AppState.currentState !== 'active') return;
+      const fix = await circleFix(() => stopped);
+      if (!stopped && fix.accuracy > 0 && fix.accuracy <= 30) {
+        const match = nearbyVenues(fix)[0];
+        if (match) setPlace(match.venue.name);
+      }
+    }).catch(() => {
+      if (!stopped && AppState.currentState === 'active') console.warn('Could not detect a nearby workout venue.');
+    });
+    return () => { stopped = true; };
+  }, [workout]);
+  const locate = Platform.OS !== 'web' && title === 'Log session';
   useEffect(() => {
     if (!locate) return;
     let cancelled = false;
@@ -607,11 +689,12 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
   }
   const content = (
     <>
+      {workout && <LiveGym p={p} token={token} workoutNearby />}
       {title === 'Log session' && (
         <View style={s.row}>
           <Button
             title="Strength"
-            active={!running}
+            selected={!running}
             onPress={() => {
               setHelp('');
               setError('');
@@ -619,7 +702,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
           />
           <Button
             title="Run"
-            active={running}
+            selected={running}
             onPress={() => {
               setHelp('run');
               setError('');
@@ -655,6 +738,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
                   invalidateReview();
                   setMoves(previous.moves);
                   setName(previous.name);
+                  if (rest) keepRest(rest.move, previous.rows[rest.move] ?? []);
                   setRows(previous.rows);
                   setNotes(previous.notes);
                   setActiveMove(previous.activeMove);
@@ -765,7 +849,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
                 }}
               />
               <Button
-                title="Identify machine"
+                title={help === 'machine' ? 'Hide equipment' : 'Identify machine'}
                 onPress={() => setHelp(help === 'machine' ? '' : 'machine')}
               />
             </View>
@@ -778,13 +862,16 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
               key={move}
               sets={setRowsFor(move)}
               plan={template?.plan?.[move]}
-              onRest={workout ? setRest : undefined}
+              onRest={workout ? (set) => setRest({ move, set, startedAt: Date.now() }) : undefined}
+              rest={rest?.move === move ? { ...rest, until: restUntil } : undefined}
+              editRest={() => setRestEntry(String(restSeconds))}
               note={notes[move]}
               onNote={creating ? undefined : (note) => {
                 setPrevious(undefined);
                 setNotes((current) => ({ ...current, [move]: note }));
               }}
               setSets={(next) => {
+                keepRest(move, next);
                 invalidateReview();
                 setActiveMove(move);
                 setPrompt('');
@@ -920,7 +1007,47 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
               onPress={() => log()}
             />}
           </View>
-          <WorkoutClock start={start} end={end} rest={rest} />
+          <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'space-between' }]}>
+            <WorkoutClock start={start} end={end} />
+            {!end && restEntry === undefined && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Rest duration: ${restSeconds} seconds`}
+                onPress={() => setRestEntry(String(restSeconds))}
+                style={[s.row, { minHeight: 44 }]}
+              >
+                <Text style={s.copy}>Rest · {restSeconds}s</Text>
+                <Feather name="edit-2" size={14} color={muted} />
+              </Pressable>
+            )}
+          </View>
+          {!!place && (
+            <View style={s.row}>
+              <Feather name="map-pin" size={16} color={muted} />
+              <Text numberOfLines={1} style={[s.copy, s.fill]}>{place}</Text>
+            </View>
+          )}
+          {!end && restEntry !== undefined && (
+            <View style={{ gap: 8 }}>
+              <Field
+                label="Rest duration (3–600 seconds)"
+                autoFocus
+                selectTextOnFocus
+                keyboardType="number-pad"
+                maxLength={3}
+                value={restEntry}
+                onChangeText={setRestEntry}
+              />
+              <View style={[s.row, { flexWrap: 'wrap' }]}>
+                <Button title="Apply to all sets" active disabled={!restValid} onPress={() => {
+                  if (!restValid) return;
+                  setRestSeconds(restDuration);
+                  setRestEntry(undefined);
+                }} />
+                <Button title="Cancel" onPress={() => setRestEntry(undefined)} />
+              </View>
+            </View>
+          )}
           {!!(error || saveError) && <Text accessibilityRole="alert" style={s.error}>{error || saveError}</Text>}
         </View>
       )}
@@ -1013,13 +1140,15 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
                 key={question}
                 accessibilityRole="button"
                 onPress={() => setText(question)}
-                style={{
+                style={({ pressed }) => ({
                   borderWidth: 1,
                   borderColor: line,
                   borderRadius: 20,
                   paddingHorizontal: 12,
-                  paddingVertical: 9,
-                }}
+                  minHeight: 44,
+                  justifyContent: 'center',
+                  backgroundColor: pressed ? tint : undefined,
+                })}
               >
                 <Text style={{ color: mint, fontSize: 13 }}>{question}</Text>
               </Pressable>
@@ -1076,14 +1205,17 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
                 accessibilityLabel="Send to coach"
                 accessibilityRole="button"
                 onPress={send}
-                style={{ padding: 9, borderRadius: 22, backgroundColor: mint }}
+                style={{
+                  width: 44, height: 44, borderRadius: 22, backgroundColor: mint,
+                  alignItems: 'center', justifyContent: 'center',
+                }}
               >
                 <Feather name="arrow-up" size={19} color={onMint} />
               </Pressable>
             )}
           </Microphone>
         )}
-        <Text style={{ fontSize: 11, color: muted }}>
+        <Text style={{ fontSize: 12, lineHeight: 18, color: muted }}>
           Sends chat, goals, split and exercises to Sarvam.
         </Text>
       </View>
@@ -1121,7 +1253,7 @@ export function Sheet({
   session?: Session;
   close: () => void;
 }) {
-  const { s, mint, ink, surface, onMint } = useTheme();
+  const { s, mint, ink, surface, onMint, scrim } = useTheme();
   const { open, saving, p } = usePreview();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -1197,7 +1329,7 @@ export function Sheet({
   );
   const sheet = (
     <View
-      style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', backgroundColor: '#000a' }]}
+      style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', backgroundColor: scrim }]}
       pointerEvents={saving ? 'none' : 'auto'}
       accessibilityViewIsModal
     >
@@ -1209,15 +1341,18 @@ export function Sheet({
         onPress={requestClose}
       />
       <View
-        style={{
-          backgroundColor: surface,
-          height: workout ? '100%' : undefined,
-          maxHeight: workout ? '100%' : '92%',
-          borderTopLeftRadius: workout ? 0 : 24,
-          borderTopRightRadius: workout ? 0 : 24,
-        }}
+        style={[
+          {
+            backgroundColor: surface,
+            height: workout ? '100%' : undefined,
+            maxHeight: workout ? '100%' : '92%',
+            borderTopLeftRadius: workout ? 0 : 24,
+            borderTopRightRadius: workout ? 0 : 24,
+          },
+          Platform.OS === 'web' && !workout && { alignSelf: 'center', width: '100%', maxWidth: 520 },
+        ]}
       >
-        {!workout && <View style={[s.row, { paddingHorizontal: 18, paddingTop: 14 }]}>
+        {!workout && <View style={[s.row, { paddingHorizontal: 16, paddingTop: 16 }]}>
           <Text accessibilityRole="header" style={[s.title, s.fill]}>
             {title}
           </Text>
@@ -1305,7 +1440,7 @@ export function Sheet({
       {sheet}
       {confirmation && (
         <Modal transparent onRequestClose={() => setConfirmClose(false)}>
-          <View style={{ flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <View style={{ flex: 1, backgroundColor: scrim, alignItems: 'center', justifyContent: 'center', padding: 16 }}>
             {confirmation}
           </View>
         </Modal>
@@ -1327,14 +1462,13 @@ export function Sheet({
         requestClose();
       }}
       style={{
-        width: workout ? '100%' : 'min(100%, 412px)',
-        height: workout ? '100%' : 'min(100%, 875px)',
+        width: '100%',
+        height: '100%',
         maxWidth: 'none',
         maxHeight: 'none',
         margin: 'auto',
         padding: 0,
         border: 0,
-        borderRadius: workout ? 0 : 24,
         background: 'transparent',
       }}
     >

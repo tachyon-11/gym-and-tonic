@@ -18,7 +18,6 @@ export default function Circle() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState<string[]>([]);
-  const demo = () => router.navigate({ pathname: '/partners', params: { demo: '1' } });
   const reload = useCallback(() => {
     if (!token || !circleBase) return;
     const request = ++revision.current;
@@ -64,18 +63,16 @@ export default function Circle() {
       <Text accessibilityRole="header" style={s.title}>
         Circle
       </Text>
-      {token ? (
-        <LiveGym
-          p={p}
-          token={token}
-          onDemo={demo}
-          onPartnersChanged={reload}
-          partners={partners}
-          blocked={blocked}
-        />
-      ) : (
-        <Button title="Explore demo gym" active onPress={demo} />
-      )}
+      <LiveGym
+        p={p}
+        token={token}
+        onNearbyPreview={(venue) =>
+          router.navigate({ pathname: '/partners', params: { demo: '1', venue: venue.id } })
+        }
+        onPartnersChanged={reload}
+        partners={partners}
+        blocked={blocked}
+      />
       <Text accessibilityRole="header" style={s.name}>
         My training partners
       </Text>

@@ -1,16 +1,17 @@
-import { createContext, useContext, type ComponentProps } from 'react';
+import { createContext, useContext, useState, type ComponentProps } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 function makeTheme(dark: boolean) {
   const mint = dark ? '#00F19F' : '#006e54';
-  const ink = dark ? '#ffffff' : '#11282e';
+  const ink = dark ? '#edf3f5' : '#11282e';
   const muted = dark ? '#a7bbc8' : '#50646e';
   const onMint = dark ? '#061713' : '#ffffff';
-  const surface = dark ? '#192229' : '#ffffff';
+  const surface = dark ? '#192229' : '#fafcfd';
   const inset = dark ? '#10181e' : '#eaf0f3';
   const tint = dark ? '#164239' : '#d4f4e9';
   const line = dark ? '#405462' : '#b6c9d0';
+  const scrim = dark ? '#06090cb3' : '#11282e80';
   const danger = dark ? '#ffacac' : '#b42337';
   const chart = dark
     ? [mint, '#ffb567', '#7bcaff', '#db9aff', '#ff859f', '#e7ea70']
@@ -29,14 +30,14 @@ function makeTheme(dark: boolean) {
       backgroundColor: dark ? '#0d1318' : '#f1f5f7',
       overflow: 'hidden',
     },
-    body: { padding: 16, gap: 14 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    wrap: { flexDirection: 'row', gap: 7, flexWrap: 'wrap' },
+    body: { padding: 16, gap: 16 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    wrap: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
     fill: { flex: 1 },
-    card: { padding: 16, gap: 13, backgroundColor: surface, borderRadius: 19 },
-    title: { fontSize: 25, fontWeight: '800', color: ink },
-    name: { fontSize: 17, fontWeight: '700', color: ink },
-    label: { fontSize: 11, fontWeight: '800', letterSpacing: 1.3, color: muted },
+    card: { padding: 16, gap: 12, backgroundColor: surface, borderRadius: 16 },
+    title: { fontFamily: 'Outfit', fontSize: 26, lineHeight: 32, fontWeight: '700', color: ink },
+    name: { fontFamily: 'Outfit', fontSize: 18, lineHeight: 24, fontWeight: '600', color: ink },
+    label: { fontSize: 12, lineHeight: 16, fontWeight: '700', letterSpacing: 0.8, color: muted },
     copy: { fontSize: 14, color: dark ? '#c1cdd4' : '#394f5a', lineHeight: 20 },
     avatar: {
       height: 70,
@@ -49,25 +50,26 @@ function makeTheme(dark: boolean) {
       borderColor: mint,
     },
     button: {
-      paddingVertical: 12,
+      paddingVertical: 8,
       paddingHorizontal: 12,
-      borderRadius: 13,
+      borderRadius: 12,
       backgroundColor: dark ? '#2a363f' : '#dfe9ee',
       alignItems: 'center',
       justifyContent: 'center',
       minHeight: 44,
     },
-    buttonText: { color: ink, fontWeight: '700', fontSize: 14 },
+    buttonText: { color: ink, fontWeight: '600', fontSize: 14, lineHeight: 20 },
     input: {
       backgroundColor: inset,
       color: ink,
-      padding: 13,
+      padding: 12,
+      minHeight: 44,
       fontSize: 16,
-      borderRadius: 11,
+      borderRadius: 12,
     },
     error: { color: danger, lineHeight: 20 },
   });
-  return { s, mint, dark, ink, muted, onMint, surface, inset, tint, line, danger, chart };
+  return { s, mint, dark, ink, muted, onMint, surface, inset, tint, line, scrim, danger, chart };
 }
 
 export const lightTheme = makeTheme(false);
@@ -81,6 +83,7 @@ export function Button({
   icon,
   onPress,
   active = false,
+  selected,
   disabled = false,
 }: {
   title: string;
@@ -88,28 +91,39 @@ export function Button({
   icon?: ComponentProps<typeof Feather>['name'];
   onPress: () => void;
   active?: boolean;
+  selected?: boolean;
   disabled?: boolean;
 }) {
-  const { s, mint, onMint } = useTheme();
+  const { s, mint, onMint, tint, inset, muted } = useTheme();
+  const [focused, setFocused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const foreground = disabled ? muted : active ? onMint : selected ? mint : undefined;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled, selected: active }}
+      accessibilityState={{ disabled, selected }}
       disabled={disabled}
       onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
       style={({ pressed }) => [
         s.button,
-        icon && { minWidth: 48, minHeight: 48 },
+        icon && { flexDirection: 'row', gap: 8, minHeight: 48 },
+        { borderWidth: 1, borderColor: selected && !disabled ? mint : 'transparent' },
+        (selected || (hovered && !active)) && { backgroundColor: tint },
         active && { backgroundColor: mint },
-        { opacity: pressed || disabled ? 0.6 : 1 },
+        disabled && { backgroundColor: inset },
+        pressed && !disabled && { opacity: 0.78 },
+        focused && !disabled && { outlineColor: mint, outlineWidth: 2, outlineStyle: 'solid', outlineOffset: 2 },
       ]}
     >
-      {icon ? (
-        <Feather name={icon} size={21} color={active ? onMint : mint} />
-      ) : (
-        <Text style={[s.buttonText, active && { color: onMint }]}>{title}</Text>
-      )}
+      {icon && <Feather name={icon} size={18} color={foreground ?? mint} />}
+      <Text style={[s.buttonText, { flexShrink: 1, textAlign: 'center' }, foreground && { color: foreground }]}>
+        {title}
+      </Text>
     </Pressable>
   );
 }
@@ -117,7 +131,7 @@ export function Button({
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
   const { s, muted } = useTheme();
   return (
-    <View style={{ gap: 5 }}>
+    <View style={{ gap: 4 }}>
       <Text style={s.copy}>{label}</Text>
       <TextInput
         style={s.input}
@@ -149,7 +163,7 @@ export function Choices({
         <Button
           key={item}
           title={item}
-          active={selected.includes(item)}
+          selected={selected.includes(item)}
           onPress={() => pick(item)}
         />
       ))}

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { setImmediate as flush } from 'node:timers/promises';
 import test from 'node:test';
 import { fitsZone, LiveSession, publicCard } from '../src/LiveGymSession.ts';
+import { nearbyPrompt, nearbyVenues, pilotVenues } from '../src/circleVenues.ts';
 
 const zone = { id: 'hill-ridge-test', name: 'Hill Ridge test zone (not a verified gym)', radius: 100, lat: 17.4418244, lon: 78.3445435 };
 const fix = () => ({ lat: zone.lat, lon: zone.lon, accuracy: 10, at: Date.now() });
@@ -9,6 +10,26 @@ const profile = {
   name: '  Sam Example ', goal: 'Strength', experience: 'Intermediate',
   photo: 'data:image/jpeg;base64,/9j/2Q==', email: 'private', history: ['private'],
 };
+
+test('nearby discovery returns at most three venues, nearest first and no farther than 25 m', () => {
+  const point = { lat: 0, lon: 0 };
+  const venues = [25.01, 22, 25, 5, 9, 17].map((metres) => ({
+    id: String(metres), lat: metres / 111194.92665, lon: 0, radius: 50,
+  }));
+  assert.deepEqual(nearbyVenues(point, venues).map(({ venue }) => venue.id), ['5', '9', '17']);
+  assert.deepEqual(nearbyVenues(point, venues.filter((v) => Number(v.id) >= 25)).map(({ venue }) => venue.id), ['25']);
+  assert.deepEqual(nearbyVenues(point), []);
+});
+
+test('dismissing a nearby prompt silences venues in that set, but not a newly detected venue', () => {
+  const [first, second, later] = pilotVenues;
+  const offer = nearbyPrompt([first, second], []);
+  assert.equal(offer.venue, first);
+  const persisted = JSON.parse(JSON.stringify(offer.acknowledged));
+  assert.equal(nearbyPrompt([second, first], persisted).venue, undefined);
+  assert.equal(nearbyPrompt([first], persisted).venue, undefined);
+  assert.equal(nearbyPrompt([second, later, first], persisted).venue, later);
+});
 
 test('only fresh increasing fixes with the entire uncertainty circle inside qualify', () => {
   const point = fix();
@@ -127,6 +148,19 @@ test('unknown zone fails closed before GPS', async t => {
   assert.equal(locate.mock.callCount(), 0);
   assert.equal(errors.length, 1);
   assert.equal(calls.length, 1);
+});
+
+test('a selected pilot venue is checked against the server and kept on location and visibility requests', async t => {
+  const [venue] = pilotVenues;
+  const { calls, session } = setup(t, () => ({
+    gyms: [zone, venue], gym: venue.id, state: 'inside', expires: Date.now() + 75000, members: [],
+  }));
+  await session.start(async () => 'test-token', () => ({ ...fix(), lat: venue.lat, lon: venue.lon }), venue);
+  session.edit('Partner', profile);
+  await flush();
+  assert.deepEqual(calls.map(({ action, body }) => [action, body.gym]), [
+    ['gyms', undefined], ['observe', venue.id], ['status', venue.id],
+  ]);
 });
 
 test('a delayed observe cannot undo a newer hide or repopulate a closed session', async t => {

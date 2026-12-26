@@ -102,7 +102,8 @@ export default function ProfileScreen() {
           <Text style={[s.label, s.fill]}>PERSONAL RECORDS / KG</Text>
           <Button
             icon="edit-2"
-            title="Edit personal records"
+            title="Edit"
+            accessibilityLabel="Edit personal records"
             onPress={() => open('Edit records')}
           />
         </View>
@@ -125,7 +126,7 @@ export default function ProfileScreen() {
             <View key={appearance} style={s.fill}>
               <Button
                 title={appearance}
-                active={(p.appearance ?? 'System') === appearance}
+                selected={(p.appearance ?? 'System') === appearance}
                 onPress={() => update({ appearance })}
               />
             </View>
@@ -138,7 +139,7 @@ export default function ProfileScreen() {
             accessibilityRole="button"
             accessibilityLabel={title}
             accessibilityState={{ expanded: section === title }}
-            style={s.row}
+            style={[s.row, { minHeight: 44 }]}
             onPress={() => setSection(section === title ? '' : title)}
           >
             <Feather name={icon} size={21} color={mint} />
@@ -203,7 +204,7 @@ export default function ProfileScreen() {
                     <Button
                       key={tag}
                       title={goals[tag]?.badge ?? tag}
-                      active={p.goals.includes(tag)}
+                      selected={p.goals.includes(tag)}
                       onPress={() => update({ goals: toggle(p.goals, tag) })}
                     />
                   ))}

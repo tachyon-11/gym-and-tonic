@@ -28,6 +28,7 @@ import { mergeCloud } from '../restore';
 import { queueSession, queueWorkout } from '../workoutSync';
 import { VoiceLog } from '../VoiceLog';
 import { FirstVisit } from '../FirstVisit';
+import { NearbyVenuePrompt } from '../NearbyVenuePrompt';
 
 const tabs = [
   ['Home', 'home', '/'],
@@ -56,7 +57,7 @@ function App({ account }: { account?: Account }) {
   const scheme = useColorScheme();
   const dark = p.appearance === 'Dark' || (p.appearance !== 'Light' && scheme !== 'light');
   const theme = dark ? darkTheme : lightTheme;
-  const { s, mint, surface, line, muted, onMint } = theme;
+  const { s, mint, surface, line, muted, tint } = theme;
   const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'failed'>('loading');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -431,7 +432,7 @@ function App({ account }: { account?: Account }) {
                     s.row,
                     {
                       backgroundColor: surface,
-                      paddingVertical: 10,
+                      paddingVertical: 8,
                       borderTopWidth: 1,
                       borderColor: line,
                     },
@@ -449,11 +450,21 @@ function App({ account }: { account?: Account }) {
                         accessibilityRole="tab"
                         accessibilityLabel={title}
                         aria-selected={selected}
-                        style={[s.fill, { alignItems: 'center', gap: 5, paddingVertical: 3 }]}
+                        style={({ pressed }) => [
+                          s.fill,
+                          { alignItems: 'center', gap: 4, minHeight: 48 },
+                          pressed && { opacity: 0.72 },
+                        ]}
                         onPress={() => router.navigate(url)}
                       >
-                        <Feather name={icon} size={21} color={color} />
-                        <Text style={{ fontSize: 12, color, fontWeight: '600' }}>{title}</Text>
+                        <View style={{
+                          width: 44, height: 28, borderRadius: 12,
+                          alignItems: 'center', justifyContent: 'center',
+                          backgroundColor: selected ? tint : undefined,
+                        }}>
+                          <Feather name={icon} size={20} color={color} />
+                        </View>
+                        <Text style={{ fontSize: 12, lineHeight: 16, color, fontWeight: selected ? '700' : '600' }}>{title}</Text>
                       </Pressable>
                     );
                   })}
@@ -464,24 +475,30 @@ function App({ account }: { account?: Account }) {
                   accessibilityRole="button"
                   accessibilityLabel="Ask coach"
                   onPress={() => open('Ask coach')}
-                  style={[
+                  style={({ pressed }) => [
                     s.row,
                     {
                       position: 'absolute',
                       right: 16,
                       bottom: (notice ? 130 : 82) + (account ? 72 : 0),
-                      backgroundColor: mint,
-                      paddingHorizontal: 17,
-                      paddingVertical: 13,
-                      borderRadius: 28,
+                      backgroundColor: pressed ? tint : surface,
+                      borderColor: mint,
+                      borderWidth: 1,
+                      minHeight: 44,
+                      paddingHorizontal: 16,
+                      borderRadius: 24,
                     },
                   ]}
                 >
-                  <Feather name="message-circle" size={18} color={onMint} />
-                  <Text style={{ fontWeight: '800', color: onMint }}>Ask coach</Text>
+                  <Feather name="message-circle" size={18} color={mint} />
+                  <Text style={[s.buttonText, { color: mint }]}>Ask coach</Text>
                 </Pressable>
               )}
             </View>
+            <NearbyVenuePrompt
+              eligible={!panel && !pendingSession && status === 'ready' && tabs.some(([, , tab]) => tab === path)}
+              storageKey={`${storageKey}.nearby-dismissed`}
+            />
             {panel && <Sheet key={panel.title} {...panel} close={() => setPanel(undefined)} />}
           </View>
         </SafeAreaView>

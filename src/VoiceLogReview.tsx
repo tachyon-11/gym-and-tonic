@@ -253,7 +253,7 @@ export function VoiceReview({ draft, onClose, onSave }: Props) {
                     <Text style={s.copy}>{draft.questions.join('\n')}</Text>
                     <Button
                       title="Details checked"
-                      active={checked}
+                      selected={checked}
                       onPress={() => check(!checked)}
                     />
                   </>

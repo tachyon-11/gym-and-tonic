@@ -82,7 +82,7 @@ export function Equipment() {
       ) : (
         <Text style={s.copy}>Include the machine and label, not people.</Text>
       )}
-      <View style={[s.row, { justifyContent: 'center' }]}>
+      <View style={s.wrap}>
         <Button
           icon="camera"
           title={photo ? 'Retake' : 'Take photo'}

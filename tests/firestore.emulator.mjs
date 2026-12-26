@@ -4,6 +4,7 @@ import { initializeApp as adminApp, deleteApp as deleteAdmin } from 'firebase-ad
 import { getFirestore as adminStore } from 'firebase-admin/firestore';
 import { social } from '../circle.mjs';
 import { zone } from '../src/LiveGymSession.ts';
+import { pilotVenues } from '../src/circleVenues.ts';
 import test from 'node:test';
 import { initializeApp, deleteApp } from 'firebase/app';
 import {
@@ -68,10 +69,11 @@ test('Circle: same-gym visits, single-use invitations and reciprocal partner lif
     c = 'c'.repeat(64);
   let now = Date.now();
   const call = (id, action, body = {}) => social(db, id, action, body, () => now);
-  const checkIn = (id, visible = true) =>
+  const checkIn = (id, visible = true, venue) =>
     call(id, 'observe', {
-      lat: zone.lat,
-      lon: zone.lon,
+      gym: venue?.id,
+      lat: (venue ?? zone).lat,
+      lon: (venue ?? zone).lon,
       at: now,
       accuracy: 10,
       visible,
@@ -84,7 +86,10 @@ test('Circle: same-gym visits, single-use invitations and reciprocal partner lif
         email: 'not shared',
       },
     });
+
   assert.equal((await checkIn(a)).state, 'checking');
+  const [otherVenue] = pilotVenues;
+  assert.ok((await call(a, 'gyms')).gyms.some(({ id }) => id === otherVenue.id));
   await assert.rejects(
     call(c, 'observe', {
       lat: zone.lat,
@@ -98,10 +103,13 @@ test('Circle: same-gym visits, single-use invitations and reciprocal partner lif
   await assert.rejects(call(a, 'invite'), /Unavailable/);
   await checkIn(b);
   await checkIn(c, false);
+  await assert.rejects(call(c, 'status', { gym: otherVenue.id }), /Unavailable/);
+  now++;
+  assert.equal((await checkIn(c, true, otherVenue)).gym, otherVenue.id);
   for (let i = 0; i < 2; i++) {
     now += 60000;
     await checkIn(b);
-    await checkIn(c, false);
+    assert.deepEqual((await checkIn(c, true, otherVenue)).members, []);
     const result = await checkIn(a);
     if (i === 1)
       assert.deepEqual(
@@ -165,4 +173,35 @@ test('Circle: same-gym visits, single-use invitations and reciprocal partner lif
   assert.deepEqual((await checkIn(b)).members, []);
   await call(a, 'leave');
   await assert.rejects(call(a, 'invite'), /Unavailable/);
+});
+
+test('Circle nearby: only mutually visible fresh fixes within 25 m can see each other', async (t) => {
+  const app = adminApp({ projectId: 'demo-gym-and-tonic' }, randomUUID());
+  t.after(() => deleteAdmin(app));
+  const db = adminStore(app);
+  const a = '1'.repeat(64), b = '2'.repeat(64), far = '3'.repeat(64);
+  let now = Date.now();
+  const call = (id, action, body = {}) => social(db, id, action, body, () => now, true);
+  const fix = (id, offset, visible = true) => ({
+    gym: 'nearby', lat: 13 + offset / 111195, lon: 77, at: now, accuracy: 2, visible,
+    profile: { name: id[0], photo: '/9j/2Q==', goal: 'Strength', experience: 'Beginner', modes: ['Alternate'] },
+  });
+  await assert.rejects(social(db, a, 'observe', fix(a, 0), () => now, false), /Unavailable/);
+  const sample = (id, offset, visible) => call(id, 'observe', fix(id, offset, visible));
+  for (let i = 0; i < 3; i++) {
+    await sample(a, 0);
+    await sample(b, 20, i === 2);
+    await sample(far, 22);
+    now += 60000;
+  }
+  now -= 59999;
+  const roster = await sample(a, 0);
+  assert.deepEqual(roster.members.map(({ id }) => id), [b]);
+  assert.ok(!JSON.stringify(roster).includes('accuracy'));
+  assert.deepEqual((await sample(b, 20, false)).members, []);
+  assert.equal((await db.collection('circleVisits').doc(b).get()).data().fix, undefined);
+  assert.deepEqual((await call(a, 'status', fix(a, 0))).members, []);
+  await assert.rejects(call(a, 'match', { id: far }), /Unavailable/);
+  now += 76000;
+  await assert.rejects(call(a, 'status', fix(a, 0)), /Unavailable/);
 });

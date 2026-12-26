@@ -3,7 +3,8 @@ import { createServer } from 'node:http';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
-import { fitsZone, intents, publicCard, zone } from './src/LiveGymSession.ts';
+import { circleZones, fitsZone, freshFix, intents, nearbyMode, publicCard, zone } from './src/LiveGymSession.ts';
+import { distanceMetres, nearbyRadius } from './src/circleVenues.ts';
 
 class Unavailable extends Error {}
 function requireState(ok) {
@@ -21,14 +22,20 @@ function profile(input) {
   return { ...card, modes: [input.modes[0]] };
 }
 
-export async function social(db, id, action, body, time = Date.now) {
+export async function social(db, id, action, body, time = Date.now, allowNearby = process.env.CIRCLE_NEARBY === '1') {
   const visits = db.collection('circleVisits');
   const links = db.collection('circleLinks');
   const visit = visits.doc(id);
   const link = (peer) => links.doc([id, peer].sort().join('_'));
-  const active = (v, now) => v?.gym === zone.id && v.expires > now && v.since <= now - 120000;
+  const active = (v, now, gym = v?.gym) =>
+    !!v && v.gym === gym && (gym === nearbyMode ? allowNearby : circleZones.some((z) => z.id === gym)) &&
+    v.expires > now && v.since <= now - 120000;
+  const peers = (me, other, now) =>
+    active(me, now) && active(other, now, me.gym) && !!other.card &&
+    (me.gym !== nearbyMode || (me.card && me.fix && other.fix &&
+      distanceMetres(me.fix, other.fix) + me.fix.accuracy + other.fix.accuracy <= nearbyRadius));
   const partner = (uid, card) => ({ id: uid, name: card.name, photo: card.photo });
-  if (action === 'gyms') return { gyms: [zone] };
+  if (action === 'gyms') return { gyms: circleZones, nearby: allowNearby };
   if (action === 'leave') {
     await visit.delete();
     return {};
@@ -40,20 +47,25 @@ export async function social(db, id, action, body, time = Date.now) {
     };
   }
   if (action === 'observe' || action === 'status') {
+    const anywhere = body.gym === nearbyMode;
+    const target = body.gym === undefined ? zone : circleZones.find((z) => z.id === body.gym);
+    requireState(anywhere ? allowNearby : target);
+    const gym = anywhere ? nearbyMode : target.id;
     const current = await db.runTransaction(async (tx) => {
       const prior = (await tx.get(visit)).data();
       const now = time();
-      const ongoing = prior?.gym === zone.id && prior.expires > now;
+      const ongoing = prior?.gym === gym && prior.expires > now;
       if (action === 'observe') {
         requireState(
-          [body.lat, body.lon, body.accuracy].every(Number.isFinite) &&
-            fitsZone(zone, body, prior?.at ?? 0, now),
+          Number.isFinite(body.accuracy) && (anywhere
+            ? freshFix(body, prior?.at ?? 0, now)
+            : fitsZone(target, body, prior?.at ?? 0, now)),
         );
       } else requireState(ongoing);
       const card = body.visible === true ? profile(body.profile) : null;
-      const expires = action === 'observe' ? now + 75000 : prior.expires;
+      const expires = action === 'observe' ? (anywhere ? body.at : now) + 75000 : prior.expires;
       const next = {
-        gym: zone.id,
+        gym,
         card,
         expires,
         purgeAt: new Date(expires),
@@ -68,13 +80,18 @@ export async function social(db, id, action, body, time = Date.now) {
             ? prior.lease
             : randomUUID(),
       };
+      if (anywhere && card) {
+        if (action === 'observe') next.fix = { lat: body.lat, lon: body.lon, accuracy: body.accuracy };
+        else if (prior.fix) next.fix = prior.fix;
+      }
       tx.set(visit, next);
       return next;
     });
     const now = time();
     const inside = active(current, now);
     const members = [];
-    if (inside) {
+    let expires = current.expires;
+    if (inside && (!anywhere || current.fix)) {
       const [nearby, relations] = await Promise.all([
         visits.where('expires', '>', now).get(),
         links.where('ids', 'array-contains', id).get(),
@@ -84,14 +101,16 @@ export async function social(db, id, action, body, time = Date.now) {
       );
       for (const doc of nearby.docs) {
         const v = doc.data();
-        if (doc.id !== id && active(v, now) && v.card && !hidden.has(doc.id))
+        if (doc.id !== id && peers(current, v, now) && !hidden.has(doc.id)) {
           members.push({ id: doc.id, ...v.card });
+          if (anywhere) expires = Math.min(expires, v.expires);
+        }
       }
     }
     return {
-      gym: zone.id,
+      gym: current.gym,
       state: inside ? 'inside' : 'checking',
-      expires: current.expires,
+      expires,
       members,
     };
   }
@@ -111,12 +130,12 @@ export async function social(db, id, action, body, time = Date.now) {
         return {};
       }
       const other = await read(visits.doc(peer));
-      requireState(relation?.people || (active(me, now) && active(other, now) && other.card));
+      requireState(relation?.people || peers(me, other, now));
       if (action === 'block') tx.set(ref, { ids: [id, peer], blocked: true });
       if (action === 'report')
         tx.create(db.collection('circleReports').doc(), { id, peer, at: now });
       if (action === 'match') {
-        requireState(active(me, now) && active(other, now) && other.card);
+        requireState(peers(me, other, now));
         if (!me.card) return { today: null, regular: null };
         const shared = me.card.goal === other.card.goal;
         const modes = [me.card.modes[0], other.card.modes[0]];
@@ -132,7 +151,7 @@ export async function social(db, id, action, body, time = Date.now) {
     }
     const invites = db.collection('circleInvites');
     if (action === 'invite') {
-      requireState(active(me, now) && me.card);
+      requireState(active(me, now) && me.card && (me.gym !== nearbyMode || me.fix));
       const code = randomUUID();
       const expires = now + 60000;
       tx.create(invites.doc(code), {
@@ -173,8 +192,7 @@ export async function social(db, id, action, body, time = Date.now) {
     }
     const other = await read(visits.doc(peer));
     requireState(
-      active(other, now) &&
-        other.card &&
+      peers(me, other, now) &&
         other.lease === (peer === owner ? invite.ownerLease : invite.scannerLease),
     );
     const relation = await read(link(peer));

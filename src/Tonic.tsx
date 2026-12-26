@@ -45,7 +45,9 @@ export async function tonicRequest(
       redirect: 'error',
     });
     if (response.status === 429) throw new Error('Daily limit reached. Try again tomorrow.');
-    if (response.status === 401) throw new Error('Sign in again.');
+    if (response.status === 401) throw new Error(Platform.OS === 'android'
+      ? 'Sign in again.'
+      : 'Sarvam rejected the local API key. Check the proxy configuration.');
     if (!response.ok) throw new Error('Couldn’t process this request. Please try again.');
     return await response.json();
   } catch (e) {
@@ -54,12 +56,15 @@ export async function tonicRequest(
       e instanceof Error &&
       [
         'Sign in again.',
+        'Sarvam rejected the local API key. Check the proxy configuration.',
         'Daily limit reached. Try again tomorrow.',
         'Couldn’t process this request. Please try again.',
       ].includes(e.message)
     )
       throw e;
-    throw new Error('Couldn’t connect. Check your connection and retry.');
+    throw new Error(Platform.OS === 'web'
+      ? 'Couldn’t reach the local AI service. Run npm run voice, then retry.'
+      : 'Couldn’t connect. Check your connection and retry.');
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener('abort', stop);

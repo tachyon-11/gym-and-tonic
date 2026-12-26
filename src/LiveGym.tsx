@@ -1,68 +1,61 @@
-import * as Location from 'expo-location';
-import { useFocusEffect } from 'expo-router';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { AppState, Image, Platform, Text, View } from 'react-native';
+import { AppState, Image, Pressable, Text, View } from 'react-native';
 import { Roster } from './Gym';
 import { circleBase } from './backend';
+import { circleMobile, locateCircle } from './circleLocation';
+import { nearbyRadius, nearbyVenues, pilotVenues, type Zone } from './circleVenues';
 import { PartnerPairing } from './PartnerPairing';
 import {
+  circleZones,
   initial,
   intents,
   LiveSession,
   publicCard,
   VisitError,
   zone,
+  type Fix,
   type Partner,
   type Member,
 } from './LiveGymSession';
 import type { Profile } from './session';
 import { Button, Choices, useTheme } from './ui';
 
-async function locate(first: boolean, stopped: () => boolean) {
-  const permission = await (first
-    ? Location.requestForegroundPermissionsAsync()
-    : Location.getForegroundPermissionsAsync());
-  const precise =
-    Platform.OS === 'android'
-      ? permission.android?.accuracy === 'fine'
-      : permission.ios?.accuracy === 'full';
-  if (!permission.granted || !precise)
-    throw new VisitError('Allow precise location while using the app in Settings.');
-  if (stopped() || AppState.currentState !== 'active') throw new VisitError('Location stopped.');
-  const { coords, timestamp, mocked } = await Location.getCurrentPositionAsync({
-    accuracy: Location.Accuracy.High,
-    mayShowUserSettingsDialog: false,
-  });
-  if (mocked || stopped() || AppState.currentState !== 'active')
-    throw new VisitError('Live location unavailable.');
-  return {
-    lat: coords.latitude,
-    lon: coords.longitude,
-    accuracy: coords.accuracy ?? 0,
-    at: Math.floor(timestamp),
-  };
-}
-
 type Props = {
   p: Profile;
   token?: () => Promise<string>;
-  onDemo: () => void;
+  onDemo?: () => void;
+  onNearbyPreview?: (venue: Zone) => void;
   onPartnersChanged?: () => void;
   partners?: Partner[];
   blocked?: string[];
 };
 
-export function LiveGym({ p, token, onDemo, onPartnersChanged, partners, blocked = [] }: Props) {
-  const { s } = useTheme();
+export function LiveGym({
+  p, token, onDemo, onNearbyPreview, onPartnersChanged, partners, blocked = [], workoutNearby = false,
+}: Props & { workoutNearby?: boolean }) {
+  const { s, mint, muted } = useTheme();
   const session = useRef<LiveSession | null>(null);
   const [phase, setPhase] = useState<'off' | 'live' | 'leaving'>('off');
   const [snapshot, setSnapshot] = useState(initial);
   const [selected, select] = useState('');
   const [message, setMessage] = useState('');
+  const [venue, setVenue] = useState<Zone>();
+  const [anywhere, setAnywhere] = useState(workoutNearby);
+  const [location, setLocation] = useState<Fix>();
+  const [locating, setLocating] = useState(false);
+  const [nearbyError, setNearbyError] = useState('');
+  const request = useRef(0);
   const { visit, intent, visible, saving } = snapshot;
   const member = visit?.members.find((m) => m.id === selected && !blocked.includes(m.id));
   const card = publicCard(p);
-  const supported = token && (Platform.OS === 'android' || Platform.OS === 'ios');
+  const supported = token && circleMobile;
+  const showLegacy = !onNearbyPreview || (supported && !circleBase);
+  const preview = !!onNearbyPreview && !circleMobile;
+  const locationFix = preview ? pilotVenues[0] : location;
+  const places = locationFix && nearbyVenues(locationFix, circleZones.filter((place) => place.id !== 'hill-ridge-test'));
+  const target = venue ?? zone;
 
   const stop = useCallback((reason = '') => {
     const current = session.current;
@@ -84,18 +77,31 @@ export function LiveGym({ p, token, onDemo, onPartnersChanged, partners, blocked
 
   useFocusEffect(
     useCallback(() => {
+      const resetLookup = () => {
+        request.current++;
+        setLocating(false);
+        setLocation(undefined);
+        setNearbyError('');
+      };
       const listener = AppState.addEventListener('change', (state) => {
-        if (state === 'background') stop();
+        if (state === 'background') {
+          resetLookup();
+          stop();
+        }
       });
       return () => {
         listener.remove();
+        resetLookup();
         stop();
       };
     }, [stop]),
   );
 
   function start() {
-    if (!token || session.current || phase !== 'off' || AppState.currentState !== 'active') return;
+    if (
+      !token || (venue && !circleBase) || session.current ||
+      phase !== 'off' || AppState.currentState !== 'active'
+    ) return;
     const current = new LiveSession((next) => {
       setSnapshot(next);
       select((id) => (next.visit?.members.some((m) => m.id === id) ? id : ''));
@@ -103,8 +109,31 @@ export function LiveGym({ p, token, onDemo, onPartnersChanged, partners, blocked
     session.current = current;
     setPhase('live');
     setMessage('');
-    void current.start(token, (first) => locate(first, () => session.current !== current));
+    void current.start(token, (first) => locateCircle(first, () => session.current !== current),
+      anywhere ? 'nearby' : venue);
   }
+
+  async function findPlaces() {
+    const revision = ++request.current;
+    const stopped = () => request.current !== revision;
+    setLocating(true);
+    setLocation(undefined);
+    setNearbyError('');
+    try {
+      const fix = await locateCircle(true, stopped);
+      if (stopped()) return;
+      if (!(fix.accuracy > 0 && fix.accuracy <= 30))
+        throw new VisitError('Location isn’t precise enough. Try again closer to an entrance.');
+      setLocation(fix);
+    } catch (error) {
+      if (!stopped())
+        setNearbyError(error instanceof VisitError ? error.message : 'Couldn’t get your location. Try again.');
+    } finally {
+      if (!stopped()) setLocating(false);
+    }
+  }
+
+  if (workoutNearby && (!supported || !circleBase)) return null;
 
   if (member)
     return (
@@ -141,30 +170,106 @@ export function LiveGym({ p, token, onDemo, onPartnersChanged, partners, blocked
 
   return (
     <>
-      <Text accessibilityRole="header" style={s.title}>
-        Here now
-      </Text>
-      {phase === 'off' && <Button title="Explore demo gym" onPress={onDemo} />}
-      <View style={{ gap: 4 }}>
-        <Text style={s.name}>
-          {zone.name} · {zone.radius} m
-        </Text>
-        {zone.id === 'hill-ridge-test' && (
-          <Text style={s.copy}>Residential complex, not a verified gym.</Text>
-        )}
-      </View>
-      {phase === 'off' ? (
+      {!workoutNearby && (showLegacy || venue || anywhere) && (
+        <Text accessibilityRole="header" style={s.title}>{anywhere ? 'Nearby people' : 'Here now'}</Text>
+      )}
+      {phase === 'off' && !venue && !anywhere && (
         <>
-          {supported ? (
-            <>
+          {onDemo && <Button title="Explore demo gym" active={!supported} onPress={onDemo} />}
+          {!!onNearbyPreview && (
+            <View style={s.card}>
+              <Text accessibilityRole="header" style={s.name}>Nearby places</Text>
               <Text style={s.copy}>
-                Share precise location here every 30 seconds. You start hidden. If you go visible,
-                nearby members can see your profile for up to 5 minutes after your last check.
+                {preview ? 'Sample location · Bengaluru · ' : 'Gyms and sports venues '}
+                {preview ? 'Within ' : 'within '}{nearbyRadius} m
               </Text>
-              <Button active title="Use precise location · Start hidden" onPress={start} />
+              {!preview && (
+                <Button
+                  title={locating ? 'Checking location…' : location ? 'Refresh nearby places' : 'Use my location'}
+                  disabled={locating}
+                  onPress={() => void findPlaces()}
+                />
+              )}
+              {nearbyError ? (
+                <Text accessibilityRole="alert" style={s.error}>{nearbyError}</Text>
+              ) : places?.length === 0 ? (
+                <Text style={s.copy} accessibilityLiveRegion="polite">No mapped venues within {nearbyRadius} m.</Text>
+              ) : places?.map(({ venue: place }) => {
+                const name = preview ? `(Demo) ${place.name}` : place.name;
+                return (
+                  <Pressable
+                    key={place.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={name}
+                    style={({ pressed }) => [s.button, s.row, pressed && { opacity: 0.6 }]}
+                    onPress={() => {
+                      if (preview) onNearbyPreview(place);
+                      else {
+                        setMessage('');
+                        setVenue(place);
+                      }
+                    }}
+                  >
+                    <MaterialCommunityIcons name="dumbbell" size={20} color={mint} />
+                    <Text style={[s.buttonText, s.fill]}>{name}</Text>
+                    <Feather name="chevron-right" size={18} color={muted} />
+                  </Pressable>
+                );
+              })}
+              <Link href="https://www.openstreetmap.org/copyright" style={s.copy}>© OpenStreetMap contributors</Link>
+            </View>
+          )}
+          {!!onNearbyPreview && supported && circleBase && (
+            <Button title={`Nearby people · ${nearbyRadius} m`} onPress={() => {
+              setMessage('');
+              setAnywhere(true);
+            }} />
+          )}
+        </>
+      )}
+      {phase === 'off' && venue && (
+        <Button title="Back to nearby places" onPress={() => setVenue(undefined)} />
+      )}
+      {!workoutNearby && phase === 'off' && anywhere && (
+        <Button title="Back to nearby places" onPress={() => setAnywhere(false)} />
+      )}
+      {!anywhere && (showLegacy || venue) && (
+        <View style={{ gap: 4 }}>
+          <Text style={s.name}>
+            {target.name} · {target.radius} m
+          </Text>
+          {target.id === 'hill-ridge-test' && (
+            <Text style={s.copy}>Residential complex, not a verified gym.</Text>
+          )}
+        </View>
+      )}
+      {phase === 'off' ? (showLegacy || venue || anywhere) && (
+        <>
+          {supported && (!venue || circleBase) ? (
+            <>
+              {anywhere ? (
+                <>
+                  <Text style={s.copy}>
+                    Opt in to Circle within {nearbyRadius} m. Precise GPS is sent every 30 seconds.
+                    Both people must be visible. Your last fix may be used for up to 75 seconds.
+                    Weak GPS may miss people nearby.
+                  </Text>
+                  <Button title="Join nearby Circle · Start hidden" onPress={start} />
+                </>
+              ) : (
+                <>
+                  <Text style={s.copy}>
+                    Share precise location here every 30 seconds. You start hidden. If you go visible,
+                    nearby members can see your profile for up to 5 minutes after your last check.
+                  </Text>
+                  <Button active title="Use precise location · Start hidden" onPress={start} />
+                </>
+              )}
             </>
           ) : (
-            <Text style={s.copy}>Sign in on mobile to use live discovery.</Text>
+            <Text style={s.copy}>
+              {!supported ? 'Sign in on mobile to use live discovery.' : 'Live venue discovery isn’t configured for this build.'}
+            </Text>
           )}
           {!!message && (
             <Text accessibilityRole="alert" style={s.error}>
@@ -216,7 +321,7 @@ export function LiveGym({ p, token, onDemo, onPartnersChanged, partners, blocked
               )}
             </View>
           )}
-          {visit?.state === 'inside' && (
+          {!workoutNearby && visit?.state === 'inside' && (!anywhere || visible) && (
             <>
               {visible && !saving && token && circleBase && onPartnersChanged && (
                 <PartnerPairing token={token} onConnected={onPartnersChanged} />

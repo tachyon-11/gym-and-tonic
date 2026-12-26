@@ -52,8 +52,8 @@ export function Portrait({ person, demo, large }: { person: Member; demo: boolea
   );
 }
 
-function BottomSheet({ children, close }: { children: ReactNode; close: () => void }) {
-  const { surface, line, ink } = useTheme();
+export function BottomSheet({ children, close }: { children: ReactNode; close: () => void }) {
+  const { surface, line, ink, scrim } = useTheme();
   const safe = useSafeAreaInsets();
   return (
     <Modal transparent animationType="slide" onRequestClose={close}>
@@ -61,7 +61,7 @@ function BottomSheet({ children, close }: { children: ReactNode; close: () => vo
         <Pressable
           accessibilityLabel="Dismiss"
           onPress={close}
-          style={[StyleSheet.absoluteFill, { backgroundColor: '#0005' }]}
+          style={[StyleSheet.absoluteFill, { backgroundColor: scrim }]}
         />
         <View
           style={{
@@ -294,7 +294,7 @@ function MemberSheet({
   );
 }
 
-export function Gym({ exit }: { exit: () => void }) {
+export function Gym({ exit, venueName }: { exit: () => void; venueName?: string }) {
   const { s, ink } = useTheme();
   const { demoFriends, setDemoFriend } = usePreview();
   const [pairing, setPairing] = useState<'choose' | 'scan' | 'show' | 'confirm'>();
@@ -309,7 +309,7 @@ export function Gym({ exit }: { exit: () => void }) {
       <View>
         <View style={s.row}>
           <Text accessibilityRole="header" style={[s.title, s.fill]}>
-            Demo gym
+            {venueName ?? 'Demo gym'}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -319,7 +319,7 @@ export function Gym({ exit }: { exit: () => void }) {
             <Text style={s.buttonText}>Exit demo</Text>
           </Pressable>
         </View>
-        <Text style={s.copy}>Demo gym · Fictional members</Text>
+        <Text style={s.copy}>{venueName ? 'Venue preview' : 'Demo gym'} · Fictional members</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="My availability"

@@ -1,6 +1,8 @@
 import type { Profile } from './session';
 import { apiBase, circleBase } from './backend.ts';
+import { distanceMetres, pilotVenues, type Zone } from './circleVenues.ts';
 
+export const nearbyMode = 'nearby';
 const venue = circleBase && process.env.EXPO_PUBLIC_CIRCLE_GYM;
 export const zone: Zone = venue
   ? JSON.parse(venue)
@@ -14,6 +16,7 @@ export const zone: Zone = venue
 if (
   !zone ||
   typeof zone.id !== 'string' ||
+  zone.id === nearbyMode ||
   !/^[\w-]+$/.test(zone.id) ||
   typeof zone.name !== 'string' ||
   !zone.name.trim() ||
@@ -26,6 +29,7 @@ if (
   zone.radius > 200
 )
   throw new Error('Invalid Circle gym configuration.');
+export const circleZones = [zone, ...pilotVenues.filter((item) => item.id !== zone.id)];
 export const intents = ['Solo', 'Alternate', 'Spotting', 'Need a spot', 'Partner'];
 export type Member = {
   id: string;
@@ -44,7 +48,6 @@ export type Member = {
   regularity: string;
 };
 type Verdict = { score?: number; reason: string } | null;
-type Zone = { id: string; name: string; radius: number; lat: number; lon: number };
 type Visit = {
   state: 'inside' | 'checking' | 'outside';
   gym: string;
@@ -67,7 +70,7 @@ type Replies = {
   confirm: Pairing;
   decline: unknown;
   remove: unknown;
-  gyms: { gyms: Zone[] };
+  gyms: { gyms: Zone[]; nearby?: boolean };
   observe: Visit;
   status: Visit;
   match: { today: Verdict; regular: Verdict };
@@ -94,7 +97,7 @@ export function publicCard(p: Profile) {
   return { name, goal, experience, photo };
 }
 
-export function fitsZone(zone: Zone, fix: Fix, last: number, now: number) {
+export function freshFix(fix: Fix, last: number, now: number) {
   const { lat, lon, at, accuracy } = fix;
   if (
     !Number.isSafeInteger(at) ||
@@ -102,16 +105,17 @@ export function fitsZone(zone: Zone, fix: Fix, last: number, now: number) {
     at > now ||
     now - at > 60000 ||
     !(accuracy > 0 && accuracy <= 30) ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
     Math.abs(lat) > 90 ||
     Math.abs(lon) > 180
   )
     return false;
-  // Do not upload a fix outside the disclosed zone, even if another venue is configured.
-  const rad = Math.PI / 180;
-  const a =
-    Math.sin(((lat - zone.lat) * rad) / 2) ** 2 +
-    Math.cos(lat * rad) * Math.cos(zone.lat * rad) * Math.sin(((lon - zone.lon) * rad) / 2) ** 2;
-  return 12742000 * Math.asin(Math.sqrt(a)) + accuracy <= zone.radius;
+  return true;
+}
+
+export function fitsZone(zone: Zone, fix: Fix, last: number, now: number) {
+  return freshFix(fix, last, now) && distanceMetres(zone, fix) + fix.accuracy <= zone.radius;
 }
 
 export class VisitError extends Error {}
@@ -144,6 +148,7 @@ export async function post<A extends keyof Replies>(
 export class LiveSession {
   private token = '';
   private zone?: Zone;
+  private gym?: string;
   private last = 0;
   private closed = false;
   private sampling = false;
@@ -167,18 +172,22 @@ export class LiveSession {
       this.failed(error instanceof VisitError ? error.message : 'Couldn’t refresh Here now.');
   }
 
-  async start(token: () => Promise<string>, locate: (first: boolean) => Promise<Fix>) {
+  async start(token: () => Promise<string>, locate: (first: boolean) => Promise<Fix>, selected?: Zone | typeof nearbyMode) {
     try {
+      const anywhere = selected === nearbyMode;
+      const target = anywhere ? zone : selected ?? zone;
+      this.gym = anywhere ? nearbyMode : selected?.id;
       this.token = await token();
       if (this.closed) return;
       if (!this.token) throw new VisitError('Sign in to use Here now.');
-      const { gyms } = await post(this.token, 'gyms', {});
+      const { gyms, nearby } = await post(this.token, 'gyms', {});
       if (this.closed) return;
       const zones = gyms.filter(
         (g) =>
-          g.id === zone.id && g.radius === zone.radius && g.lat === zone.lat && g.lon === zone.lon,
+          g.id === target.id && g.radius === target.radius && g.lat === target.lat && g.lon === target.lon,
       );
-      if (zones.length !== 1) throw new VisitError('Configured gym unavailable.');
+      if (anywhere ? nearby !== true : zones.length !== 1)
+        throw new VisitError(anywhere ? 'Nearby people isn’t enabled on this server.' : 'Configured gym unavailable.');
       this.zone = zones[0];
       const sample = async () => {
         if (this.closed || this.sampling || this.state.saving) return;
@@ -198,8 +207,10 @@ export class LiveSession {
           }
           const fix = await locate(!this.last);
           if (this.closed || revision !== this.revision) return;
-          if (!this.zone || !fitsZone(this.zone, fix, this.last, Date.now())) {
-            throw new VisitError('A fresh fix within the zone (±30 m or better) is required.');
+          if (anywhere ? !freshFix(fix, this.last, Date.now()) :
+            !this.zone || !fitsZone(this.zone, fix, this.last, Date.now())) {
+            throw new VisitError(anywhere ? 'A fresh precise location is required.' :
+              'A fresh fix within the zone (±30 m or better) is required.');
           }
           this.last = fix.at;
           await this.send(revision, fix);
@@ -237,13 +248,14 @@ export class LiveSession {
     const { intent, visible } = this.state;
     const visit = await post(this.token, fix ? 'observe' : 'status', {
       ...fix,
+      gym: this.gym,
       visible,
       profile: { ...this.card, modes: [intent] },
     });
     if (this.closed || revision !== this.revision) return;
     const ttl = visit.expires - Date.now();
     if (
-      visit.gym !== this.zone?.id ||
+      visit.gym !== (this.gym ?? this.zone?.id) ||
       !['checking', 'inside'].includes(visit.state) ||
       !(ttl > 0 && ttl <= 300000)
     )

@@ -9,6 +9,26 @@ const four = { kg: '20', reps: '4' };
 const empty = [blank, blank, blank];
 const logged = [four, ten, blank];
 
+test('equipment upload preflight allows both local previews and blocks other origins', async () => {
+  for (const [origin, allowed] of [
+    ['http://localhost:8081', true],
+    ['http://127.0.0.1:8081', true],
+    ['http://example.invalid', false],
+  ]) {
+    const response = await fetch('http://127.0.0.1:8787/equipment', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: origin,
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'content-type',
+      },
+      signal: AbortSignal.timeout(3000),
+    });
+    assert.equal(response.status, allowed ? 204 : 403, origin);
+    assert.equal(response.headers.get('access-control-allow-origin'), allowed ? origin : null);
+  }
+});
+
 async function interpret(text, bench, active = 'Bench') {
   const rows = { Bench: bench, 'Shoulder press': empty };
   const response = await fetch('http://127.0.0.1:8787/workout-edits', {

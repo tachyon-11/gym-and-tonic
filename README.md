@@ -4,8 +4,7 @@
 
 The main tabs are Home, Routines, Progress and Circle. Home shows Tonic Load
 and recent sessions. Routines includes full history. Circle shows training
-partners and opt-in live discovery on signed-in Android devices. On web, Circle →
-Explore demo gym opens the demo directly. The avatar
+partners and opt-in live discovery on signed-in Android devices. The avatar
 opens Profile. Android uses the hosted Firebase-authenticated Azure service
 for hold-to-record, coach, recaps, equipment and suggestions. No local proxy
 or personal Sarvam key is needed. Live Here now defaults to an explicit foreground visit in the 100 m Hill Ridge
@@ -13,11 +12,31 @@ residential test zone, not proof of gym attendance. Location and publication
 are separate choices. Leave the screen to end the visit. Loss of network
 may leave a profile visible until its lease expires (up to five minutes).
 
-Here now → Explore demo gym opens four fictional profiles without location
+On web, Circle → Nearby places → (Demo) HSR Club opens four fictional profiles without location
 or live matching. Sample comparisons are with Ari. Exiting resets availability.
 At the bottom of a profile, tap Add friend → Scan QR or
 Show QR → Simulate scan → Confirm. The friend appears under My training
 partners with a Demo label until removed, signed out or the app reloads.
+
+Circle → Nearby places lists up to three named gyms or sports venues within
+25 metres, nearest first. The [pilot catalog](./src/circleVenues.ts) covers four public Bengaluru
+venues and uses data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
+available under the Open Database License (ODbL). On web, a labeled
+sample location at HSR Club opens the existing fictional roster. On Android,
+the first location check filters the catalog on-device without a map request or
+check-in. Selecting a place opens its live check-in controls if Circle is
+configured. A separate opt-in starts a hidden visit; only checked-in, visible
+users at the same venue show up. Empty results are expected away from the
+pilot venues. Venue centres are not entrance coordinates or proof of attendance.
+The dismissible **Ready for today?** popup slides up over the bottom tabs
+when a new venue is detected. Android checks every 30 seconds while in the
+foreground on a tab, only if precise location was already granted. Workouts
+and unsaved runs pause these checks. Dismissing the popup or opening the roster remembers
+the currently detected venue IDs locally, so the same venues won’t prompt
+again. Web uses the HSR Club sample. The popup opens a fictional roster, not
+a live visit. Selecting a place from the nearby
+list opens that venue. The 25-metre discovery radius is separate from the
+venue’s live check-in zone.
 
 ### Circle service and in-person pairing
 
@@ -33,16 +52,21 @@ voice and coaching. To run a pilot:
    Use a trusted HTTPS host with request limits. No direct client access to
    Circle collections is needed; keep the deny-by-default Firestore rules.
 2. Set `EXPO_PUBLIC_CIRCLE_URL` to the service root, without `/social`, on
-   the server and in the Android build. For a real venue, also set the same
+   the server and in the Android build. Deploy the same catalog revision to
+   both. For an additional verified venue, set the same
    `EXPO_PUBLIC_CIRCLE_GYM` JSON on both, with `id`, `name`, numeric `lat`,
    `lon` and `radius` (30–200 metres). Use verified venue coordinates only.
    Build a new APK for the camera module. Membership is based on reported
    location, not proof of attendance.
 3. Configure Firestore TTL on `purgeAt` for `circleVisits` and `circleInvites`
    before live use. Expiry checks apply immediately, but without TTL expired
-   documents remain stored. The server stores the venue, visit times and
+   documents remain stored. Venue check-in stores the venue, visit times and
    visible card, not raw GPS coordinates. Paired names and photo snapshots
    remain until removal or blocking. Blocks and reports are separate records.
+   For the optional anywhere pilot, set `CIRCLE_NEARBY=1` **on the server**.
+   In this mode only, the server stores the latest precise fix while visible
+   in the private visit record (75-second lease, then TTL cleanup). Leaving
+   deletes the visit and hiding removes the fix. Do not log request bodies.
 4. On two signed-in Android phones, open Circle, opt into the foreground
    location check, remain inside for two minutes, then make both profiles
    visible. Select Add partner → Show my QR on one and Scan QR on the other.
@@ -53,6 +77,10 @@ voice and coaching. To run a pilot:
 
 `npm run test:firestore` tests these transitions with synthetic visits and
 the local emulator. It does not exercise the physical camera or production auth.
+For the anywhere pilot, use **Join nearby Circle** in a workout on one phone
+and **Nearby people** in Circle on the other. Both must opt in and go visible.
+Discovery requires both GPS accuracy estimates plus the measured separation
+to fit inside 25 m, so weak indoor GPS may return no matches.
 
 On Android, grant microphone access once, then hold the mic until
 Listening appears. Release to review, or slide off to cancel. Tap a row to
@@ -138,6 +166,8 @@ Tap the avatar for Profile. Fictional partners are labeled Demo in Circle.
 Sample insights, the Edit routine screen and record selection remain previews.
 Profile → Appearance previews System (default), Light or Dark across the
 app. Save profile to keep it locally or Discard to restore the previous theme.
+Light and Dark use the same layout and Outfit headings. Solid mint buttons
+mark primary actions; a tinted fill and mint outline mark selected options.
 Rebuild existing Android development clients for automatic system appearance.
 
 Routines separates the template from your most recent dated set per exercise.
@@ -163,10 +193,12 @@ Home shows uncapped points for the local Monday–Sunday week, with a ring
 that fills at the target. The example week disappears with your first real
 set or run. Use Log → Run for distance and minutes. Scoring uses neutral
 effort (6) when there is no historical rating. Exercise notes are optional.
-With foreground location permission, Android and iOS look up the area
-for today's session. Remove it before saving to omit it. Only the area
-label is saved and synced, never coordinates. Web and backdated sessions
-omit the area. Location is not required to save.
+After you pick a routine, the closest known Circle venue within 25 m appears
+below the workout timer if precise foreground location is already allowed and
+the fix is accurate enough. The venue label is read-only. Log session still
+looks up an optional area label on mobile for today's date. Only the place
+label is saved and synced, never coordinates, and it does not check you in
+to Circle.
 Use Finish workout to save and open the session details. Runs still use
 Review on Home → Save run. Load details lets you select priority muscles.
 
@@ -244,7 +276,11 @@ Review or undo the fill, then tap Finish workout. Skip unused rows and exercises
 Enter weight, reps or both. Only sets with both count toward volume.
 Starting a routine opens the full-screen workout timer. Tap the pencil to
 rename this session. Faded values show the latest logged set or the plan.
-Tick a row to accept its values and start 60 seconds of rest. Manually entered
+Tick a row to accept its values and start a full-width rest countdown under
+the outlined set. Both move to the next set you tick. Tap the rest row or the
+duration in the header to change the 60-second default for all sets in the
+current workout, without resetting elapsed rest. The timer beeps at 3, 2,
+and 1 seconds remaining while the app is in the foreground. Manually entered
 and dictated sets also count; untouched hints do not. Cancel workout always
 asks for confirmation. Go back keeps the workout and timer running.
 Finish stops the clock and saves immediately for a matching routine, even
@@ -292,7 +328,9 @@ Avoid photos of people and verify suggestions against the equipment label.
 Create a key in [Indus](https://indus.sarvam.ai/key-management).
 Put `SARVAM_API_KEY=your_key` in `.env.local` at the project root (never commit
 it or use an `EXPO_PUBLIC_` prefix), then start or restart
-`npm run voice` in another terminal. Use http://localhost:8081 on web. For
+`npm run voice` in another terminal. The web preview supports
+http://localhost:8081 and http://127.0.0.1:8081. If the preview cannot reach
+the local AI service, check that the proxy is running on port 8787. For
 Android Expo Go on a trusted USB-connected device, run `adb reverse tcp:8787 tcp:8787`
 to reach the laptop's local voice server. Do not expose the server publicly.
 The proxy uses `saaras:v4` in translate mode for English transcripts and

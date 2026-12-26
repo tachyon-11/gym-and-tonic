@@ -87,7 +87,7 @@ export function LoadCard() {
     <View style={[s.card, { backgroundColor: dark ? '#14282a' : tint }]}>
       <View style={s.row}>
         <Text style={[s.label, s.fill, { color: mint }]}>TONIC LOAD</Text>
-        <Text style={[s.label, { fontSize: 10 }]}>
+        <Text style={s.label}>
           {sample
             ? 'SAMPLE WEEK'
             : goal
@@ -118,11 +118,11 @@ export function LoadCard() {
             <Text
               numberOfLines={1}
               adjustsFontSizeToFit
-              style={{ maxWidth: 98, color: ink, fontWeight: '900', fontSize: 34 }}
+              style={{ maxWidth: 98, color: ink, fontFamily: 'Outfit', fontWeight: '700', fontSize: 34, fontVariant: ['tabular-nums'] }}
             >
               {total}
             </Text>
-            <Text style={[s.label, { fontSize: 10 }]}>POINTS</Text>
+            <Text style={s.label}>POINTS</Text>
           </View>
           <Text style={s.buttonText}>
             {total} / {target} pts
@@ -145,7 +145,7 @@ export function LoadCard() {
         accessibilityLabel="Load details"
         accessibilityState={{ expanded }}
         onPress={() => setExpanded(!expanded)}
-        style={[s.row, { paddingVertical: 6 }]}
+        style={[s.row, { minHeight: 44 }]}
       >
         <Text style={[s.copy, s.fill]}>
           {total >= target
