@@ -1,6 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { demoPeople, examples, filterRoster, status, toggleIntent } from '../src/roster.ts';
+import { demoProfile } from '../src/demoProfile.ts';
+import { savedSessions } from '../src/history.ts';
+import {
+  availabilityGroups,
+  demoPeople,
+  examples,
+  filterRoster,
+  status,
+  toggleIntent,
+} from '../src/roster.ts';
+
+test('each demo session has independent, dated workouts and no cloud outbox', () => {
+  const now = new Date('2026-12-26T12:00:00Z');
+  const first = demoProfile(now);
+  const second = demoProfile(now);
+  first.history[0].reps = 999;
+  first.runs[0].km = 999;
+  first.goals.length = 0;
+  assert.notEqual(second.history[0].reps, 999);
+  assert.notEqual(second.runs[0].km, 999);
+  assert.ok(second.goals.length);
+  const sessions = savedSessions(second);
+  assert.ok(sessions.some((session) => session.run));
+  assert.ok(sessions.some((session) => session.sets.length));
+  assert.ok(sessions.every((session) => Date.parse(session.date) <= now.getTime()));
+  assert.equal(second.pendingWrites, undefined);
+});
+
+test('group by availability without duplicating multi-interest people or exposing Solo interests', () => {
+  const multi = { ...demoPeople[0], modes: ['Alternate', 'Spotting'] };
+  const solo = { ...demoPeople[1], modes: ['Alternate', 'Solo'] };
+  const groups = availabilityGroups([multi, solo, ...demoPeople.slice(2)]);
+  assert.deepEqual(
+    groups.flatMap(([, people]) => people.map((p) => p.id)),
+    ['mira', 'kabir', 'dev', 'tara'],
+  );
+  assert.equal(groups[1][0], 'Solo today');
+  assert.deepEqual(availabilityGroups(demoPeople)[0][1], demoPeople.slice(0, 2));
+});
 
 test('the original four people have matching filters and independent score horizons', () => {
   const names = (filter) => filterRoster(demoPeople, filter).map((p) => p.name);

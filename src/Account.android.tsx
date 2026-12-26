@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Image, Switch, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SignIn } from './SignIn';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -17,7 +16,6 @@ import {
 import { GoogleSignin, isSuccessResponse } from '@react-native-google-signin/google-signin';
 import { restore } from './restore';
 import type { Account, AccountProps } from './Account';
-import { Button, lightTheme } from './ui';
 import type { Profile } from './session';
 import type { Mutation } from './workoutSync';
 
@@ -65,7 +63,6 @@ export function AccountGate({ children }: AccountProps) {
   const [adult, setAdult] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const { s } = lightTheme;
   useEffect(() => {
     if (client) GoogleSignin.configure({ webClientId: client });
     return onAuthStateChanged(auth, (user) => {
@@ -108,39 +105,6 @@ export function AccountGate({ children }: AccountProps) {
     }
   }
   if (account) return <>{children(account)}</>;
-  return (
-    <SafeAreaView style={s.base}>
-      <View style={[s.frame, { justifyContent: 'center', padding: 24, gap: 18 }]}>
-        <Image
-          source={require('../assets/day_logo.png')}
-          style={{ width: 180, height: 42 }}
-          resizeMode="contain"
-        />
-        <Text style={s.title}>Welcome</Text>
-        {account === null && (
-          <>
-            <View style={s.row}>
-              <Switch
-                accessibilityLabel="I am 18 or older"
-                value={adult}
-                onValueChange={setAdult}
-              />
-              <Text style={s.copy}>I am 18 or older</Text>
-            </View>
-            <Button
-              active
-              title={busy ? 'Signing in…' : 'Sign in with Google'}
-              disabled={!client || !adult || busy}
-              onPress={login}
-            />
-            {(!client || error) && (
-              <Text accessibilityRole="alert" style={s.error}>
-                {client ? error : 'Google sign-in is not configured.'}
-              </Text>
-            )}
-          </>
-        )}
-      </View>
-    </SafeAreaView>
-  );
+  return <SignIn ready={account === null} adult={adult} setAdult={setAdult} busy={busy}
+    configured={!!client} login={login} error={error} />;
 }

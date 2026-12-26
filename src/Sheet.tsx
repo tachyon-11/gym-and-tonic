@@ -391,7 +391,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
   }
   const [renaming, setRenaming] = useState(false);
   const [notes, setNotes] = useState<Record<string, string | undefined>>({});
-  const { p, update, token, finishWorkout, saveRoutine, saving, saveError } = usePreview();
+  const { p, update, token, finishWorkout, saveRoutine, saving, saveError, demoMode } = usePreview();
   const creating = title === 'Create routine';
   const allowRoutine = creating || title === 'Log session';
   const initial = title === 'Edit routine' || workout ? routinesFor(p)[routine] : undefined;
@@ -548,7 +548,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
   const [name, setName] = useState(initial?.name ?? '');
   const [place, setPlace] = useState<string | null>();
   useEffect(() => {
-    if (!workout || !circleMobile) return;
+    if (demoMode || !workout || !circleMobile) return;
     let stopped = false;
     void preciseCirclePermission(false).then(async (allowed) => {
       if (!allowed || stopped || AppState.currentState !== 'active') return;
@@ -561,8 +561,8 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
       if (!stopped && AppState.currentState === 'active') console.warn('Could not detect a nearby workout venue.');
     });
     return () => { stopped = true; };
-  }, [workout]);
-  const locate = Platform.OS !== 'web' && title === 'Log session';
+  }, [workout, demoMode]);
+  const locate = !demoMode && Platform.OS !== 'web' && title === 'Log session';
   useEffect(() => {
     if (!locate) return;
     let cancelled = false;
@@ -661,7 +661,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
         { kind: 'run', id: sessionId, summarize: runRecap },
       );
       close();
-      router.navigate('/');
+      router.navigate('/train');
       return;
     }
     const entries = enteredSets();
@@ -707,7 +707,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
   }
   const content = (
     <>
-      {workout && <LiveGym p={p} token={token} workoutNearby />}
+      {workout && !demoMode && <LiveGym p={p} token={token} workoutNearby />}
       {title === 'Log session' && (
         <View style={s.row}>
           <Button
@@ -983,7 +983,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
           {workout ? <Button title="Cancel workout" onPress={cancel} /> : <>
           {!!(error || saveError) && <Text accessibilityRole="alert" style={s.error}>{error || saveError}</Text>}
           <Button
-            title={running ? 'Review on Home' : saving ? 'Saving…' : 'Finish workout'}
+            title={running ? 'Review on Train' : saving ? 'Saving…' : 'Finish workout'}
             disabled={saving || (!running && !!selection)}
             active
             onPress={() => log()}

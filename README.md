@@ -2,28 +2,29 @@
 
 ## Expo integration branch: Android test build
 
-The main tabs are Home, Routines, Progress and Circle. Home shows Tonic Load
-and recent sessions. Routines includes full history. Circle shows training
-partners and opt-in live discovery on signed-in Android devices. The avatar
+The main tabs are Around, Circle, Train and Progress. Around groups people by
+availability. Circle lists partners; Add partner opens Around for in-person
+pairing. Train has Overview (Tonic Load, coach and recent sessions), Routines
+and History. Routines also includes full history. The avatar
 opens Profile. Android uses the hosted Firebase-authenticated Azure service
 for hold-to-record, coach, recaps, equipment and suggestions. No local proxy
-or personal Sarvam key is needed. Live Here now defaults to an explicit foreground visit in the 100 m Hill Ridge
+or personal Sarvam key is needed. Live discovery requires an explicit foreground visit in the 100 m Hill Ridge
 residential test zone, not proof of gym attendance. Location and publication
 are separate choices. Leave the screen to end the visit. Loss of network
 may leave a profile visible until its lease expires (up to five minutes).
 
-On web, Circle → Nearby places → (Demo) HSR Club opens four fictional profiles without location
-or live matching. Sample comparisons are with Ari. Exiting resets availability.
-At the bottom of a profile, tap Add friend → Tap to connect → Simulate tap,
-or Scan QR or
-Show QR → Simulate scan → Confirm. The friend appears under My training
-partners with a Demo label until removed, signed out or the app reloads.
+**Demo mode** is off by default. Check it beside the wordmark on Around
+to switch to Ari's temporary profile, four fictional people, recorded
+comparisons, workouts and charts. Add partner → Tap to connect, Scan QR or
+Show QR → Continue → Confirm adds a temporary connection without hardware.
+Uncheck it on Around or restart to discard the session and return to your own
+profile. No demo profile, workouts, connections or recaps are persisted or
+synced. Explicit AI and voice requests can still use the configured service.
 
-Circle → Nearby places lists up to three named gyms or sports venues within
+Around → Nearby places lists up to three named gyms or sports venues within
 25 metres, nearest first. The [pilot catalog](./src/circleVenues.ts) covers four public Bengaluru
 venues and uses data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
-available under the Open Database License (ODbL). On web, a labeled
-sample location at HSR Club opens the existing fictional roster. On Android,
+available under the Open Database License (ODbL). On Android,
 the first location check filters the catalog on-device without a map request or
 check-in. Selecting a place opens its live check-in controls if Circle is
 configured. A separate opt-in starts a hidden visit; only checked-in, visible
@@ -34,17 +35,22 @@ when a new venue is detected. Android checks every 30 seconds while in the
 foreground on a tab, only if precise location was already granted. Workouts
 and unsaved runs pause these checks. Dismissing the popup or opening the roster remembers
 the currently detected venue IDs locally, so the same venues won’t prompt
-again. Web uses the HSR Club sample. The popup opens a fictional roster, not
-a live visit. Selecting a place from the nearby
+again. The popup opens the selected venue controls, not a live visit.
+Selecting a place from the nearby
 list opens that venue. The 25-metre discovery radius is separate from the
 venue’s live check-in zone.
 
 ### Circle service and in-person pairing
 
-The existing Azure service is unchanged. Without `EXPO_PUBLIC_CIRCLE_URL`,
-the app keeps its existing discovery endpoint and explicitly disables pairing.
-The service in [circle.mjs](./circle.mjs) serves `/social/*` separately from
-voice and coaching. To run a pilot:
+The default Azure service handles visits, QR pairing, partner management and
+on-demand Prism comparisons together under `/api/social/*`. No Circle URL is
+needed for this deployment. A custom `EXPO_PUBLIC_API_BASE_URL` requires an
+explicit `EXPO_PUBLIC_CIRCLE_URL` to enable pairing. Keep both devices on
+the same service. Paired profiles retain the shared name and photo until
+removal or blocking; these are independent of private workout history.
+
+The optional [circle.mjs](./circle.mjs) pilot replaces **all** social routes,
+including matching (intent/goal hints rather than Prism). To run this alternative:
 
 1. Use Node 24.2+ and `npm ci --include=dev` (the server uses `firebase-admin`).
    Run `npm run circle` with Google application default credentials for the
@@ -68,7 +74,7 @@ voice and coaching. To run a pilot:
    In this mode only, the server stores the latest precise fix while visible
    in the private visit record (75-second lease, then TTL cleanup). Leaving
    deletes the visit and hiding removes the fix. Do not log request bodies.
-4. On two signed-in Android phones, open Circle, opt into the foreground
+4. On two signed-in Android phones, open Around, opt into the foreground
    location check, remain inside for two minutes, then make both profiles
    visible. Select Add partner → Show my QR on one and Scan QR on the other.
    Both confirm the name and photo within 60 seconds. Codes are single-use;
@@ -169,8 +175,7 @@ emulator, install Android Studio and platform tools, start a virtual device
 from Device Manager, and press `a` in the Expo terminal. For Expo Go on a
 phone, start Expo with `npm start -- --lan` on a trusted network instead.
 
-Tap the avatar for Profile. Fictional partners are labeled Demo in Circle.
-Sample insights, the Edit routine screen and record selection remain previews.
+Tap the avatar for Profile. Edit routine and record selection remain previews.
 Profile → Appearance previews System (default), Light or Dark across the
 app. Save profile to keep it locally or Discard to restore the previous theme.
 Light and Dark use the same layout and Outfit headings. Solid mint buttons
@@ -182,12 +187,12 @@ Tap Start workout on a card, or View plan to see planned reps, last sets,
 and target muscles. Create routine is beside the page title; equipment
 identification and split preferences are under Training tools.
 
-Create a reusable plan from Routines → Create routine or Home → Start workout
+Create a reusable plan from Train → Routines → Create routine or Train → Start workout
 → + Create routine. Tap the mic and say “Create a routine called Push Day
 with bench press three sets of ten reps at 25 kilograms, then shoulder press
 two sets of eight reps at 15 kilograms.” Tap Use recording, review the rows,
 close dictation and tap Save routine. Without a name the exercise list is used.
-Home → Log session → Strength supports the same dictation: Save as routine
+Train → Log session → Strength supports the same dictation: Save as routine
 saves only the plan, while Finish workout logs a completed session instead.
 Plans are stored in the local profile, not synced to other devices.
 
@@ -196,9 +201,8 @@ The weekly checkmarks reflect logged activity, not a requirement to train daily.
 
 ## Tonic Load
 
-Home shows uncapped points for the local Monday–Sunday week, with a ring
-that fills at the target. The example week disappears with your first real
-set or run. Use Log → Run for distance and minutes. Scoring uses neutral
+Train → Overview shows uncapped points for the local Monday–Sunday week, with a bar
+that fills at the target. Use Log session → Run for distance and minutes. Scoring uses neutral
 effort (6) when there is no historical rating. Exercise notes are optional.
 After you pick a routine, the closest known Circle venue within 25 m appears
 below the workout timer if precise foreground location is already allowed and
@@ -207,7 +211,7 @@ looks up an optional area label on mobile for today's date. Only the place
 label is saved and synced, never coordinates, and it does not check you in
 to Circle.
 Use Finish workout to save and open the session details. Runs still use
-Review on Home → Save run. Load details lets you select priority muscles.
+Review on Train → Save run. Load details lets you select priority muscles.
 
 This is a goal-weighted consistency score, not a physiological measurement,
 calorie estimate, readiness test or exercise prescription. Don't compare
@@ -247,7 +251,7 @@ Unlike a heart-rate-based TRIMP metric it uses no sensor data. The point
 scale, multipliers, caps and target range are app heuristics, not validated
 clinical thresholds.
 
-Home → Start → Upper push → floating microphone (bottom right) → Try example fills bench and
+Train → Start workout → Upper push → floating microphone (bottom right) → Try example fills bench and
 shoulder press together without a key. Name each exercise before its sets,
 or say “I did 4 reps 20 kg on bench”. New sets fill blank rows first,
 then add rows. Without a name, the editor uses the last exercise edited
@@ -268,8 +272,8 @@ as the dropdown. `logSets` can add an
 explicitly named catalog exercise to this draft. `editSet` and `addComment`
 require a logged row. Run `node --test tests/workoutEdits.live.mjs` with
 the local proxy running to test synthetic examples using Sarvam credits.
-The local Node 24 proxy serves `POST /workout-edits`; Android requires the
-same authenticated handler at `/api/tonic/workout-edits` on the hosted API.
+The local Node 24 proxy serves `POST /workout-edits`; Android uses the
+authenticated handler at `/api/tonic/workout-edits` on the hosted API.
 The standalone Android quick logger uses its separate `/api/voice` contract.
 
 For live input, tap Record workout to open the dock and start the mic. Use
@@ -295,7 +299,7 @@ with different weights or reps. Only changed exercises or logged set counts
 trigger a choice: Save values only keeps the plan, while Update template
 replaces it with the logged exercises and sets.
 
-Home → Recent sessions and Routines → Past sessions open saved workouts
+Train → Recent sessions and Routines → Past sessions open saved workouts
 and runs, newest first. New logs include optional session IDs and details
 on existing history or run records. Older workout sets are grouped by timestamp.
 Sample lifts and drafts never appear here. Backdated sessions show the day only.
@@ -316,12 +320,11 @@ weekly best weight, total volume or most reps. Open the exercise dropdown
 to compare multiple lifts on the same scale. Older locale-formatted dates
 may not be recognized; new sets use ISO timestamps.
 
-Edit the profile and save before finding partners. Clear the seeded lifts
-under Progress → Manage logged sets before logging your own. Progress bars show the last
+Edit the profile and save before finding partners. Progress bars show the last
 six sets per exercise. Storage is local and unencrypted; use fictional data.
 No login, public directory, location history or cross-device messages.
 
-The demo supports availability filters, member profiles and simulated QR pairing.
+The demo supports availability filters, member profiles and simulated QR and NFC pairing.
 Demo pairing never sends invitations, opens the camera or creates live connections.
 
 ## Optional Sarvam features

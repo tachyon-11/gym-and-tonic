@@ -11,7 +11,10 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Miniature, Wordmark } from '../Brand';
 import { Feather } from '@expo/vector-icons';
+import { demoProfile } from '../demoProfile';
+import { circleMobile } from '../circleLocation';
 import { StatusBar } from 'expo-status-bar';
 import { Slot, router, usePathname } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -23,7 +26,6 @@ import { useTonicRequest } from '../Tonic';
 import { LanguageProvider, useLanguage } from '../Language';
 import { Button, ThemeContext, darkTheme, lightTheme } from '../ui';
 import { workoutTemplate } from '../sets';
-import { useFonts } from 'expo-font';
 import { AccountGate, type Account } from '../Account';
 import { mergeCloud } from '../restore';
 import { queueSession, queueWorkout } from '../workoutSync';
@@ -32,44 +34,101 @@ import { FirstVisit } from '../FirstVisit';
 import { NearbyVenuePrompt } from '../NearbyVenuePrompt';
 
 const tabs = [
-  ['Home', 'home', '/'],
-  ['Routines', 'layers', '/routines'],
-  ['Progress', 'bar-chart-2', '/progress'],
-  ['Circle', 'users', '/circle'],
+  [
+    'Around',
+    '/',
+    require('../../assets/brand/around-outline.png'),
+    require('../../assets/brand/around-active.png'),
+  ],
+  [
+    'Circle',
+    '/circle',
+    require('../../assets/brand/circle-outline.png'),
+    require('../../assets/brand/circle-active.png'),
+  ],
+  [
+    'Train',
+    '/train',
+    require('../../assets/brand/train-outline.png'),
+    require('../../assets/brand/train-active.png'),
+  ],
+  [
+    'Progress',
+    '/progress',
+    require('../../assets/brand/progress-outline.png'),
+    require('../../assets/brand/progress-active.png'),
+  ],
+] as const;
+const training = [
+  ['Overview', '/train'],
+  ['Routines', '/routines'],
+  ['History', '/history'],
 ] as const;
 
 export default function Layout() {
-  const [loaded, failure] = useFonts({ Outfit: require('../../assets/outfit.ttf') });
-  if (failure) throw failure;
-  if (!loaded) return null;
   return (
     <LanguageProvider>
       <AccountGate>
-        {(account) => <App key={account?.uid ?? 'preview'} account={account} />}
+        {(account) => <AccountSession key={account?.uid ?? 'preview'} account={account} />}
       </AccountGate>
     </LanguageProvider>
   );
 }
 
-function App({ account }: { account?: Account }) {
+function AccountSession({ account }: { account?: Account }) {
+  const [demoMode, setDemoMode] = useState(false);
+  const { language } = useLanguage();
+  // Remount all drafts, partners and pending sync state at the mode boundary.
+  const app = (
+    <App
+      key={demoMode ? 'demo' : 'personal'}
+      account={demoMode ? undefined : account}
+      signedIn={!!account}
+      demoMode={demoMode}
+      toggleDemo={() => setDemoMode(!demoMode)}
+    />
+  );
+  return demoMode ? <LanguageProvider temporary={language}>{app}</LanguageProvider> : app;
+}
+
+function App({
+  account,
+  signedIn,
+  demoMode,
+  toggleDemo,
+}: {
+  account?: Account;
+  signedIn: boolean;
+  demoMode: boolean;
+  toggleDemo: () => void;
+}) {
   const { t } = useLanguage();
   const tonicRequest = useTonicRequest();
   const { width } = useWindowDimensions();
   const storageKey = account ? `gym-tonic.owner.v1.${account.uid}` : 'gym-tonic.profile.v1';
   const path = usePathname();
-  const [saved, setSaved] = useState(sample);
-  const [p, setProfile] = useState(sample);
+  const inTrain = training.some(([, url]) => path === url);
+  const currentTab = inTrain ? '/train' : path === '/partners' ? '/' : path;
+  const title = path === '/profile' ? 'Profile' : tabs.find(([, url]) => url === currentTab)?.[0];
+  const [saved, setSaved] = useState<Profile>(() =>
+    demoMode ? demoProfile() : { ...sample, name: account?.name || 'Member', history: [] },
+  );
+  const [p, setProfile] = useState(saved);
   const scheme = useColorScheme();
   const dark = p.appearance === 'Dark' || (p.appearance !== 'Light' && scheme !== 'light');
   const theme = dark ? darkTheme : lightTheme;
-  const { s, mint, surface, line, muted, tint } = theme;
-  const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'failed'>('loading');
+  const { s, mint, surface, line, muted } = theme;
+  const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'failed'>(
+    demoMode ? 'ready' : 'loading',
+  );
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [voiceBusy, setVoiceBusy] = useState(false);
   const [syncError, setSyncError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [pendingSession, setPendingSession] = useState<SessionDraft>();
   const [demoFriends, setDemoFriends] = useState<string[]>([]);
+  const [blocked, setBlocked] = useState<string[]>([]);
   const [panel, setPanel] = useState<{
     title: Panel;
     routine: number;
@@ -87,7 +146,7 @@ function App({ account }: { account?: Account }) {
       const input = summaryInput(session, saved.history);
       const { reply } = await tonicRequest('summary', JSON.stringify(input));
       const text = shortSummary(reply, input.oneLine);
-      await AsyncStorage.setItem(key, text);
+      if (!demoMode) await AsyncStorage.setItem(key, text);
       setSummaries((current) => ({ ...current, [key]: { text } }));
     } catch {
       setSummaries((current) => ({
@@ -98,6 +157,7 @@ function App({ account }: { account?: Account }) {
   }
   const dirty = saved !== p;
   useEffect(() => {
+    if (demoMode) return;
     AsyncStorage.getItem(storageKey)
       .then((raw) => {
         const profile: Profile = raw
@@ -117,7 +177,19 @@ function App({ account }: { account?: Account }) {
                 split: 'Not set',
                 experience: 'Beginner',
               }
-            : sample;
+            : {
+                ...sample,
+                name: 'Member',
+                history: [],
+                goal: '',
+                goals: [],
+                days: [],
+                time: '',
+                equipment: '',
+                split: 'Not set',
+              };
+        // Old browser previews stored seeded records alongside user-created lifts.
+        if (!account) profile.history = profile.history.filter((entry) => entry.date !== 'Demo');
         setSaved(profile);
         setProfile(profile);
         setStatus('ready');
@@ -126,7 +198,7 @@ function App({ account }: { account?: Account }) {
         setStatus('failed');
         setError('Could not read local profile. Check storage and reload.');
       });
-  }, [account, storageKey]);
+  }, [account, storageKey, demoMode]);
   const [synced, setSynced] = useState(-1);
   useEffect(() => {
     const listener = AppState.addEventListener('change', (value) => {
@@ -177,7 +249,12 @@ function App({ account }: { account?: Account }) {
     if (sessionDraft) setPendingSession(sessionDraft);
     setProfile((current) => ({ ...current, ...patch }));
   }
-  function finishWorkout(entries: Profile['history'], id: string, recap: boolean, routine?: string) {
+  function finishWorkout(
+    entries: Profile['history'],
+    id: string,
+    recap: boolean,
+    routine?: string,
+  ) {
     const next = { ...p, history: [...p.history, ...entries] };
     if (routine) next.templates = { ...p.templates, [routine]: workoutTemplate(entries) };
     return save(next, undefined, { kind: 'workout', id, summarize: recap });
@@ -211,7 +288,7 @@ function App({ account }: { account?: Account }) {
     setNotice('');
     try {
       if (account && draft) next = queueSession(next, draft.id);
-      await AsyncStorage.setItem(storageKey, JSON.stringify(next));
+      if (!demoMode) await AsyncStorage.setItem(storageKey, JSON.stringify(next));
       setSaved(next);
       setProfile(next);
       if (draft) {
@@ -263,10 +340,14 @@ function App({ account }: { account?: Account }) {
           p,
           saved,
           token: account?.token,
+          demoMode,
           demoFriends,
-          setDemoFriend: (id, added) => setDemoFriends((ids) =>
-            added ? [...new Set([...ids, id])] : ids.filter((item) => item !== id),
-          ),
+          blocked,
+          hideBlocked: (id) => setBlocked((ids) => [...ids, id]),
+          setDemoFriend: (id, added) =>
+            setDemoFriends((ids) =>
+              added ? [...new Set([...ids, id])] : ids.filter((item) => item !== id),
+            ),
           showSession,
           summaries,
           summarize,
@@ -281,7 +362,10 @@ function App({ account }: { account?: Account }) {
         <SafeAreaView style={s.base}>
           <StatusBar style={dark ? 'light' : 'dark'} />
           <View
-            style={[s.frame, Platform.OS === 'web' && width > 600 && { maxHeight: 875, borderRadius: 24 }]}
+            style={[
+              s.frame,
+              Platform.OS === 'web' && width > 600 && { maxHeight: 875, borderRadius: 24 },
+            ]}
           >
             <View
               style={s.fill}
@@ -290,17 +374,29 @@ function App({ account }: { account?: Account }) {
               pointerEvents={panel ? 'none' : 'auto'}
             >
               <View style={[s.row, { paddingHorizontal: 20, paddingVertical: 6 }]}>
-                <Image
-                  source={
-                    dark
-                      ? require('../../assets/night_logo.png')
-                      : require('../../assets/day_logo.png')
-                  }
-                  resizeMode="contain"
-                  style={{ width: 162, height: 40 }}
-                  accessibilityLabel="Gym & Tonic"
-                />
-                <View style={s.fill} />
+                {title === 'Around' ? (
+                  <View style={s.fill}>
+                    <Wordmark />
+                  </View>
+                ) : (
+                  <Text accessibilityRole="header" style={[s.title, s.fill]}>
+                    {title && t(title)}
+                  </Text>
+                )}
+                {title === 'Around' && (
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={t('Demo mode')}
+                    aria-checked={demoMode}
+                    aria-disabled={dirty || voiceBusy || status !== 'ready'}
+                    disabled={dirty || voiceBusy || status !== 'ready'}
+                    onPress={toggleDemo}
+                    style={[s.row, { minHeight: 48, gap: 6, maxWidth: '44%' }]}
+                  >
+                    <Feather name={demoMode ? 'check-square' : 'square'} size={17} color={mint} />
+                    <Text style={[s.copy, { flexShrink: 1, color: mint }]}>{t('Demo mode')}</Text>
+                  </Pressable>
+                )}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('Profile')}
@@ -310,10 +406,10 @@ function App({ account }: { account?: Account }) {
                   {p.photo ? (
                     <Image
                       source={{ uri: p.photo }}
-                      style={[s.avatar, { width: 42, height: 42 }]}
+                      style={[s.avatar, { width: 36, height: 36 }]}
                     />
                   ) : (
-                    <View style={[s.avatar, { width: 42, height: 42, borderWidth: 1 }]}>
+                    <View style={[s.avatar, { width: 36, height: 36 }]}>
                       <Text style={[s.name, { color: mint }]}>{p.name[0]?.toUpperCase()}</Text>
                     </View>
                   )}
@@ -333,10 +429,39 @@ function App({ account }: { account?: Account }) {
                 <ScrollView
                   key={path}
                   showsVerticalScrollIndicator={false}
-                  contentContainerStyle={[s.body, { paddingBottom: path === '/' ? 78 : 24 }]}
+                  contentContainerStyle={[s.body, { paddingBottom: 24 }]}
                   keyboardShouldPersistTaps="handled"
                   pointerEvents={status === 'saving' ? 'none' : 'auto'}
                 >
+                  {title &&
+                    title !== 'Profile' &&
+                    title !== 'Around' &&
+                    (!inTrain || path === '/train') && <Miniature scene={title} />}
+                  {inTrain && (
+                    <View
+                      accessibilityRole="tablist"
+                      style={[s.row, { flexWrap: 'wrap', gap: 20 }]}
+                    >
+                      {training.map(([label, url]) => (
+                        <Pressable
+                          key={url}
+                          accessibilityRole="tab"
+                          aria-selected={path === url}
+                          onPress={() => router.navigate(url)}
+                          style={{
+                            minHeight: 44,
+                            justifyContent: 'center',
+                            borderBottomWidth: 2,
+                            borderBottomColor: path === url ? mint : 'transparent',
+                          }}
+                        >
+                          <Text style={[s.buttonText, { color: path === url ? mint : muted }]}>
+                            {t(label)}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
                   <Slot />
                   {account && path === '/profile' && (
                     <Button
@@ -362,28 +487,51 @@ function App({ account }: { account?: Account }) {
                   {t(error)}
                 </Text>
               )}
-              {account &&
-                !dirty &&
+              {!dirty &&
                 !panel &&
                 status === 'ready' &&
-                (p.setupDone ||
+                (!account ||
+                  p.setupDone ||
                   p.history.length > 0 ||
                   p.cloudRevision !== undefined ||
                   syncError) && (
-                  <View
-                    style={{ alignItems: 'flex-end', paddingHorizontal: 20, paddingVertical: 8 }}
-                  >
-                    <VoiceLog
-                      disabled={false}
-                      onSave={async (sets, id) => {
-                        try {
-                          return save(queueWorkout(p, id, sets, Date.now(), { name: 'Workout' }), id);
-                        } catch {
-                          setError('Check the set details before saving.');
-                          return false;
-                        }
-                      }}
-                    />
+                  <View style={[s.row, { paddingHorizontal: 20, gap: 4, flexWrap: 'wrap' }]}>
+                    {!voiceBusy && path === '/train' && (
+                      <>
+                        <Button
+                          title="Start workout"
+                          active
+                          onPress={() => open('Start workout')}
+                        />
+                        <Button title="Log session" onPress={() => open('Log session')} />
+                      </>
+                    )}
+                    {!voiceBusy && path === '/circle' && (
+                      <Button
+                        title="+  Add partner"
+                        accessibilityLabel="Add partner"
+                        onPress={() => router.navigate('/')}
+                      />
+                    )}
+                    {signedIn && (
+                      <View style={[s.fill, { minWidth: 58, paddingVertical: 6 }]}>
+                        <VoiceLog
+                          onBusy={setVoiceBusy}
+                          disabled={false}
+                          onSave={async (sets, id) => {
+                            try {
+                              return save(
+                                queueWorkout(p, id, sets, Date.now(), { name: 'Workout' }),
+                                id,
+                              );
+                            } catch {
+                              setError('Check the set details before saving.');
+                              return false;
+                            }
+                          }}
+                        />
+                      </View>
+                    )}
                   </View>
                 )}
               <View aria-live="polite">
@@ -422,8 +570,8 @@ function App({ account }: { account?: Account }) {
                             : pendingSession
                               ? 'Save run'
                               : path === '/profile'
-                                  ? 'Save profile'
-                                  : 'Save changes'
+                                ? 'Save profile'
+                                : 'Save changes'
                         }
                         onPress={() => save(p)}
                       />
@@ -443,11 +591,8 @@ function App({ account }: { account?: Account }) {
                     },
                   ]}
                 >
-                  {tabs.map(([title, icon, url]) => {
-                    const selected =
-                      path === url ||
-                      (path === '/partners' && url === '/circle') ||
-                      (path === '/history' && url === '/routines');
+                  {tabs.map(([title, url, outline, active]) => {
+                    const selected = currentTab === url;
                     const color = selected ? mint : muted;
                     return (
                       <Pressable
@@ -462,48 +607,31 @@ function App({ account }: { account?: Account }) {
                         ]}
                         onPress={() => router.navigate(url)}
                       >
-                        <View style={{
-                          width: 44, height: 28, borderRadius: 12,
-                          alignItems: 'center', justifyContent: 'center',
-                          backgroundColor: selected ? tint : undefined,
-                        }}>
-                          <Feather name={icon} size={20} color={color} />
-                        </View>
-                        <Text style={{ fontSize: 12, lineHeight: 18, color, textAlign: 'center', fontWeight: selected ? '700' : '600' }}>{t(title)}</Text>
+                        <Image
+                          source={selected ? active : outline}
+                          style={{ width: 27, height: 27, tintColor: dark ? color : undefined }}
+                        />
+                        <Text style={{ fontSize: 12, color, fontWeight: selected ? '700' : '400' }}>
+                          {t(title)}
+                        </Text>
                       </Pressable>
                     );
                   })}
                 </View>
               )}
-              {path === '/' && !pendingSession && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('Ask coach')}
-                  onPress={() => open('Ask coach')}
-                  style={({ pressed }) => [
-                    s.row,
-                    {
-                      position: 'absolute',
-                      right: 16,
-                      bottom: (notice ? 130 : 82) + (account ? 72 : 0),
-                      backgroundColor: pressed ? tint : surface,
-                      borderColor: mint,
-                      borderWidth: 1,
-                      minHeight: 44,
-                      paddingHorizontal: 16,
-                      borderRadius: 24,
-                    },
-                  ]}
-                >
-                  <Feather name="message-circle" size={18} color={mint} />
-                  <Text style={[s.buttonText, { color: mint }]}>{t('Ask coach')}</Text>
-                </Pressable>
-              )}
             </View>
-            <NearbyVenuePrompt
-              eligible={!panel && !pendingSession && status === 'ready' && tabs.some(([, , tab]) => tab === path)}
-              storageKey={`${storageKey}.nearby-dismissed`}
-            />
+            {!demoMode && circleMobile && (
+              <NearbyVenuePrompt
+                eligible={
+                  !panel &&
+                  !pendingSession &&
+                  !dirty &&
+                  status === 'ready' &&
+                  tabs.some(([, tab]) => tab === path)
+                }
+                storageKey={`${storageKey}.nearby-dismissed`}
+              />
+            )}
             {panel && <Sheet key={panel.title} {...panel} close={() => setPanel(undefined)} />}
           </View>
         </SafeAreaView>

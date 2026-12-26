@@ -63,9 +63,6 @@ export default function ProfileScreen() {
   ] as const;
   return (
     <>
-      <Text accessibilityRole="header" style={s.title}>
-        {t('Profile')}
-      </Text>
       {!!error && <Text accessibilityRole="alert" style={s.error}>{t(error)}</Text>}
       <View style={s.row}>
         <Pressable
@@ -120,9 +117,6 @@ export default function ProfileScreen() {
             </View>
           ))}
         </View>
-        {p.history.some((e) => e.date === 'Demo') && (
-          <Text style={s.copy}>{t('Includes sample lifts.')}</Text>
-        )}
       </View>
       <View style={s.card}>
         <Pressable
@@ -205,7 +199,7 @@ export default function ProfileScreen() {
                   onChangeText={(name) => update({ name })}
                 />
                 <Text style={s.copy}>
-                  {t('Optional contacts are stored locally, unencrypted. Use sample data on shared devices.')}
+                  {t('Optional contacts are stored locally, unencrypted.')}
                 </Text>
                 <Field
                   label="Private email"

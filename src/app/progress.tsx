@@ -16,7 +16,6 @@ import { setLabel } from '../sets';
 import { Progress } from '../Training';
 import { Button, Choices, Field, useTheme, toggle } from '../ui';
 import {
-  exampleHistory,
   muscles,
   presets,
   progressRange,
@@ -202,7 +201,7 @@ function Trend({ series, first, last }: { series: Series[]; first: string; last:
 
 export default function ProgressScreen() {
   const { t } = useLanguage();
-  const { s, mint, ink, muted, inset, chart: colors } = useTheme();
+  const { s, mint, ink, muted, inset, surface, chart: colors } = useTheme();
   const { p, update, token } = usePreview();
   const [period, setPeriod] = useState<Period>('Last 4 weeks');
   const [custom, setCustom] = useState<{ from: string; to: string }>();
@@ -216,11 +215,6 @@ export default function ProgressScreen() {
   const [metric, setMetric] = useState('Top weight');
   const [chartData, setChartData] = useState(false);
   const [logging, setLogging] = useState(false);
-  const [examples] = useState(exampleHistory);
-  const sample =
-    p.history.some((e) => e.date === 'Demo') &&
-    !p.runs?.length &&
-    !p.history.some((e) => e.date !== 'Demo');
   const today = new Date();
   const range = progressRange(period, today)!;
   const iso = (date: Date) => date.toLocaleDateString('sv-SE');
@@ -235,7 +229,7 @@ export default function ProgressScreen() {
   const title = typeof period === 'string' ? period : first === last ? first : `${first} – ${last}`;
   const valid = custom && progressRange(custom, today);
   const { buckets, volume, sets, distribution, unassigned } = weeklyStats(
-    sample ? examples : p.history,
+    p.history,
     range.start,
     range.end,
     p.runs,
@@ -270,9 +264,7 @@ export default function ProgressScreen() {
   return (
     <>
       <View style={s.row}>
-        <Text accessibilityRole="header" style={[s.title, s.fill]}>
-          {t('Progress')}
-        </Text>
+        <Text style={[s.name, s.fill]}>{t('CONSISTENCY')}</Text>
         <Pressable
           ref={trigger}
           accessibilityRole="button"
@@ -314,7 +306,7 @@ export default function ProgressScreen() {
             <ScrollView
               keyboardShouldPersistTaps="handled"
               style={{ flexGrow: 0, width: Math.min(260, width - 24), borderRadius: 16 }}
-              contentContainerStyle={s.card}
+              contentContainerStyle={{backgroundColor: surface, padding: 16, gap: 12}}
             >
               {custom ? (
                 <>
@@ -388,10 +380,6 @@ export default function ProgressScreen() {
       )}
       <View style={s.card}>
         <View style={s.row}>
-          <Text style={[s.label, s.fill]}>{t('CONSISTENCY')}</Text>
-          <Text style={[s.label, { color: mint }]}>{t(sample ? 'SAMPLE DATA' : 'YOUR LOG')}</Text>
-        </View>
-        <View style={s.row}>
           {[
             [activeDays, 'Days'],
             [sets.length, 'Sets'],
@@ -420,7 +408,8 @@ export default function ProgressScreen() {
                   width: '75%',
                   height: Math.max(3, days.size * 15),
                   borderRadius: 5,
-                  backgroundColor: i === weeks - 1 ? mint : colors[2],
+                  backgroundColor: mint,
+                  opacity: i === weeks - 1 ? 1 : 0.6,
                 }}
               />
             </View>

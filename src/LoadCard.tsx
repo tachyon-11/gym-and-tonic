@@ -1,30 +1,18 @@
 import { useEffect, useState } from 'react';
 import { AppState, Pressable, Text, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
 import { Feather } from '@expo/vector-icons';
 import { tonicLoad, validPriorities } from './load';
-import { exampleHistory, muscles } from './stats';
+import { muscles } from './stats';
 import { usePreview } from './preview';
 import { useTonicRequest } from './Tonic';
 import { useLanguage } from './Language';
 import { Button, Choices, useTheme, toggle } from './ui';
 import type { Profile } from './session';
 
-const circumference = 2 * Math.PI * 60;
-
-function demo(now: Date) {
-  const runs = Array.from({ length: 6 }, (_, i) => {
-    const date = new Date(now);
-    date.setDate(date.getDate() - 7 * i);
-    return { date: date.toISOString(), effort: 6, km: 5, minutes: 30 + i };
-  });
-  return { history: exampleHistory(now), runs };
-}
-
 export function LoadCard() {
   const tonicRequest = useTonicRequest();
   const { t } = useLanguage();
-  const { s, mint, ink, line, dark, tint } = useTheme();
+  const { s, mint, tint } = useTheme();
   const { p, update } = usePreview();
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -40,15 +28,12 @@ export function LoadCard() {
       subscription.remove();
     };
   }, []);
-  const sample =
-    p.history.length > 0 && p.history.every((e) => e.date === 'Demo') && !p.runs?.length;
   const now = new Date();
   const { current, week, goal, target, priorities, inputs, context, calibrating } = tonicLoad(
-    sample ? { ...p, ...demo(now) } : p,
+    p,
     now,
   );
   const { total, activeDays } = current;
-  const arc = circumference * Math.min(1, total / target);
   const focus = p.focus ?? [];
   async function suggest() {
     setBusy(true);
@@ -87,61 +72,36 @@ export function LoadCard() {
     }
   }
   return (
-    <View style={[s.card, { backgroundColor: dark ? '#14282a' : tint }]}>
+    <View style={{ gap: 12 }}>
       <View style={s.row}>
         <Text style={[s.label, s.fill, { color: mint }]}>{t('TONIC LOAD')}</Text>
         <Text style={s.label}>
-          {t(sample
-            ? 'SAMPLE WEEK'
-            : goal
-              ? 'SARVAM GOAL'
-              : calibrating
-                ? 'CALIBRATING'
-                : 'THIS WEEK')}
+          {t(goal ? 'SARVAM GOAL' : calibrating ? 'CALIBRATING' : 'THIS WEEK')}
         </Text>
       </View>
-      <View style={[s.row, { gap: 18 }]}>
-        <View style={{ alignItems: 'center', gap: 6 }}>
-          <View style={{ width: 140, height: 140, alignItems: 'center', justifyContent: 'center' }}>
-            <Svg width={140} height={140} style={{ position: 'absolute' }}>
-              <Circle cx={70} cy={70} r={60} fill="none" stroke={line} strokeWidth={11} />
-              {arc > 0 && (
-                <Circle
-                  cx={70}
-                  cy={70}
-                  r={60}
-                  fill="none"
-                  stroke={mint}
-                  strokeWidth={11}
-                  strokeDasharray={[arc, circumference]}
-                  transform="rotate(-90 70 70)"
-                />
-              )}
-            </Svg>
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={{ maxWidth: 98, color: ink, fontFamily: 'Outfit', fontWeight: '700', fontSize: 34, fontVariant: ['tabular-nums'] }}
-            >
-              {total}
-            </Text>
-            <Text style={s.label}>{t('POINTS')}</Text>
-          </View>
-          <Text style={s.buttonText}>
-            {total} / {target} {t('pts')}
-          </Text>
-          <Text style={s.label}>{t('WEEKLY GOAL')}</Text>
-        </View>
-        <View style={[s.fill, { gap: 10 }]}>
-          <Text style={[s.label, { color: mint }]}>{t('YOUR GOAL')}</Text>
-          <Text style={s.name} numberOfLines={4}>
-            {p.goal.trim() || p.goals.map(t).join(' · ') || t('Stay consistent')}
-          </Text>
-          <Text style={s.copy}>
-            {activeDays}
-            {p.days.length ? ` / ${p.days.length}` : ''} {t('training days')}
-          </Text>
-        </View>
+      <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'space-between' }]}>
+        <Text style={s.buttonText}>
+          {total} / {target} {t('pts')}
+        </Text>
+        <Text style={s.copy}>
+          {activeDays}
+          {p.days.length ? ` / ${p.days.length}` : ''} {t('training days')}
+        </Text>
+      </View>
+      <View
+        accessibilityRole="progressbar"
+        accessibilityLabel="Weekly load"
+        accessibilityValue={{ min: 0, now: Math.min(total, target), max: target }}
+        style={{ backgroundColor: tint, borderRadius: 4, height: 8 }}
+      >
+        <View
+          style={{
+            backgroundColor: mint,
+            borderRadius: 4,
+            height: 8,
+            width: `${Math.min(100, (total / target) * 100)}%`,
+          }}
+        />
       </View>
       <Pressable
         accessibilityRole="button"
@@ -160,16 +120,17 @@ export function LoadCard() {
       </Pressable>
       {expanded && (
         <>
+          <Text style={s.name}>
+            {p.goal.trim() || p.goals.map(t).join(' · ') || t('Stay consistent')}
+          </Text>
           <Text style={s.copy}>
             Points reflect reps, relative weight or pace, and effort. They don’t measure recovery or
             safety.
           </Text>
           <Text style={s.copy}>
-            {sample
-              ? 'Log a workout to replace sample data.'
-              : calibrating
-                ? 'Provisional target. Log two active weeks to personalize it.'
-                : 'Your target uses completed weeks only.'}
+            {calibrating
+              ? 'Provisional target. Log two active weeks to personalize it.'
+              : 'Your target uses completed weeks only.'}
           </Text>
           {priorities.length ? (
             <>
@@ -196,8 +157,8 @@ export function LoadCard() {
           {!calibrating && (
             <>
               <Text style={s.copy}>
-                Share {sample ? 'sample' : 'four weeks of'} activity totals, written goal, tags,
-                focus and planned days with Sarvam. No contacts or notes.
+                Share four weeks of activity totals, written goal, tags, focus and planned days with
+                Sarvam. No contacts or notes.
               </Text>
               <Button
                 title={busy ? 'Thinking…' : 'Suggest weekly goal'}

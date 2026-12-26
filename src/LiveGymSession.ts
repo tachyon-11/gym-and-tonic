@@ -48,6 +48,7 @@ export type Member = {
   regularity: string;
 };
 type Verdict = { score?: number; reason: string } | null;
+export type Comparison = { today: Verdict; regular: Verdict };
 type Visit = {
   state: 'inside' | 'checking' | 'outside';
   gym: string;
@@ -73,7 +74,7 @@ type Replies = {
   gyms: { gyms: Zone[]; nearby?: boolean };
   observe: Visit;
   status: Visit;
-  match: { today: Verdict; regular: Verdict };
+  match: Comparison;
   report: unknown;
   block: unknown;
   leave: unknown;
@@ -134,10 +135,10 @@ export async function post<A extends keyof Replies>(
       body: JSON.stringify(body),
       signal: controller.signal,
     });
-    if (result.status === 401) throw new VisitError('Sign in again to use Here now.');
+    if (result.status === 401) throw new VisitError('Sign in again to use Around.');
     if (result.status === 409)
       throw new VisitError('Pairing unavailable. Check both visits and try a new code.');
-    if (!result.ok) throw new VisitError('Here now is unavailable. Try again.');
+    if (!result.ok) throw new VisitError('Around is unavailable. Try again.');
     return await result.json();
   } finally {
     clearTimeout(timeout);
@@ -169,7 +170,7 @@ export class LiveSession {
 
   private fail(error: unknown) {
     if (!this.closed)
-      this.failed(error instanceof VisitError ? error.message : 'Couldn’t refresh Here now.');
+      this.failed(error instanceof VisitError ? error.message : 'Couldn’t refresh Around.');
   }
 
   async start(token: () => Promise<string>, locate: (first: boolean) => Promise<Fix>, selected?: Zone | typeof nearbyMode) {
@@ -179,7 +180,7 @@ export class LiveSession {
       this.gym = anywhere ? nearbyMode : selected?.id;
       this.token = await token();
       if (this.closed) return;
-      if (!this.token) throw new VisitError('Sign in to use Here now.');
+      if (!this.token) throw new VisitError('Sign in to use Around.');
       const { gyms, nearby } = await post(this.token, 'gyms', {});
       if (this.closed) return;
       const zones = gyms.filter(
@@ -202,7 +203,7 @@ export class LiveSession {
             // Refresh through the account-scoped provider; keep the last token for immediate leave.
             const refreshed = await token();
             if (this.closed) return;
-            if (!refreshed) throw new VisitError('Sign in again to use Here now.');
+            if (!refreshed) throw new VisitError('Sign in again to use Around.');
             this.token = refreshed;
           }
           const fix = await locate(!this.last);

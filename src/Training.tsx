@@ -196,12 +196,6 @@ export function Progress({ p, update }: Props) {
           onPress={() => update({ history: p.history.filter((e) => e !== entries.at(-1)) })}
         />
       )}
-      {p.history.some((e) => e.date === 'Demo') && (
-        <Button
-          title="Clear sample lifts"
-          onPress={() => update({ history: p.history.filter((e) => e.date !== 'Demo') })}
-        />
-      )}
     </>
   );
 }

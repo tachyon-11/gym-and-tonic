@@ -2,10 +2,11 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { AppState, Image, Pressable, Text, View } from 'react-native';
-import { Roster } from './Gym';
+import { MemberProfile, Roster } from './Gym';
+import { Miniature } from './Brand';
 import { circleBase } from './backend';
 import { circleMobile, locateCircle } from './circleLocation';
-import { nearbyRadius, nearbyVenues, pilotVenues, type Zone } from './circleVenues';
+import { nearbyRadius, nearbyVenues, type Zone } from './circleVenues';
 import { PartnerPairing } from './PartnerPairing';
 import {
   circleZones,
@@ -26,15 +27,14 @@ import { useLanguage } from './Language';
 type Props = {
   p: Profile;
   token?: () => Promise<string>;
-  onDemo?: () => void;
-  onNearbyPreview?: (venue: Zone) => void;
+  initialVenue?: Zone;
   onPartnersChanged?: () => void;
   partners?: Partner[];
   blocked?: string[];
 };
 
 export function LiveGym({
-  p, token, onDemo, onNearbyPreview, onPartnersChanged, partners, blocked = [], workoutNearby = false,
+  p, token, initialVenue, onPartnersChanged, partners, blocked = [], workoutNearby = false,
 }: Props & { workoutNearby?: boolean }) {
   const { t } = useLanguage();
   const { s, mint, muted } = useTheme();
@@ -43,7 +43,7 @@ export function LiveGym({
   const [snapshot, setSnapshot] = useState(initial);
   const [selected, select] = useState('');
   const [message, setMessage] = useState('');
-  const [venue, setVenue] = useState<Zone>();
+  const [venue, setVenue] = useState(initialVenue);
   const [anywhere, setAnywhere] = useState(workoutNearby);
   const [location, setLocation] = useState<Fix>();
   const [locating, setLocating] = useState(false);
@@ -53,10 +53,7 @@ export function LiveGym({
   const member = visit?.members.find((m) => m.id === selected && !blocked.includes(m.id));
   const card = publicCard(p);
   const supported = token && circleMobile;
-  const showLegacy = !onNearbyPreview || (supported && !circleBase);
-  const preview = !!onNearbyPreview && !circleMobile;
-  const locationFix = preview ? pilotVenues[0] : location;
-  const places = locationFix && nearbyVenues(locationFix, circleZones.filter((place) => place.id !== 'hill-ridge-test'));
+  const places = location && nearbyVenues(location, circleZones.filter((place) => place.id !== 'hill-ridge-test'));
   const target = venue ?? zone;
 
   const stop = useCallback((reason = '') => {
@@ -172,32 +169,27 @@ export function LiveGym({
 
   return (
     <>
-      {!workoutNearby && (showLegacy || venue || anywhere) && (
-        <Text accessibilityRole="header" style={s.title}>{t(anywhere ? 'Nearby people' : 'Here now')}</Text>
-      )}
+      {!workoutNearby && <Miniature scene="Around" />}
+      {!workoutNearby && anywhere && <Text style={s.name}>{t('Nearby people')}</Text>}
       {phase === 'off' && !venue && !anywhere && (
         <>
-          {onDemo && <Button title="Explore demo gym" active={!supported} onPress={onDemo} />}
-          {!!onNearbyPreview && (
+          {supported && (
             <View style={s.card}>
               <Text accessibilityRole="header" style={s.name}>{t('Nearby places')}</Text>
               <Text style={s.copy}>
-                {t(preview ? 'Sample location · Bengaluru · ' : 'Gyms and sports venues ')}
-                {t(preview ? 'Within ' : 'within ')}{nearbyRadius} m
+                {t('Gyms and sports venues ')}{t('within ')}{nearbyRadius} m
               </Text>
-              {!preview && (
-                <Button
+              <Button
                   title={locating ? 'Checking location…' : location ? 'Refresh nearby places' : 'Use my location'}
                   disabled={locating}
                   onPress={() => void findPlaces()}
                 />
-              )}
               {nearbyError ? (
                 <Text accessibilityRole="alert" style={s.error}>{nearbyError}</Text>
               ) : places?.length === 0 ? (
                 <Text style={s.copy} accessibilityLiveRegion="polite">No mapped venues within {nearbyRadius} m.</Text>
               ) : places?.map(({ venue: place }) => {
-                const name = preview ? `(Demo) ${place.name}` : place.name;
+                const name = place.name;
                 return (
                   <Pressable
                     key={place.id}
@@ -205,11 +197,8 @@ export function LiveGym({
                     accessibilityLabel={name}
                     style={({ pressed }) => [s.button, s.row, pressed && { opacity: 0.6 }]}
                     onPress={() => {
-                      if (preview) onNearbyPreview(place);
-                      else {
-                        setMessage('');
-                        setVenue(place);
-                      }
+                      setMessage('');
+                      setVenue(place);
                     }}
                   >
                     <MaterialCommunityIcons name="dumbbell" size={20} color={mint} />
@@ -221,7 +210,7 @@ export function LiveGym({
               <Link href="https://www.openstreetmap.org/copyright" style={s.copy}>© OpenStreetMap contributors</Link>
             </View>
           )}
-          {!!onNearbyPreview && supported && circleBase && (
+          {supported && circleBase && (
             <Button title={`${t('Nearby people')} · ${nearbyRadius} m`} onPress={() => {
               setMessage('');
               setAnywhere(true);
@@ -235,7 +224,7 @@ export function LiveGym({
       {!workoutNearby && phase === 'off' && anywhere && (
         <Button title="Back to nearby places" onPress={() => setAnywhere(false)} />
       )}
-      {!anywhere && (showLegacy || venue) && (
+      {!anywhere && supported && (
         <View style={{ gap: 4 }}>
           <Text style={s.name}>
             {target.name} · {target.radius} m
@@ -245,7 +234,7 @@ export function LiveGym({
           )}
         </View>
       )}
-      {phase === 'off' ? (showLegacy || venue || anywhere) && (
+      {phase === 'off' ? (
         <>
           {supported && (!venue || circleBase) ? (
             <>
@@ -378,38 +367,8 @@ function Details({
   }
   return (
     <View style={s.card}>
-      <View style={s.row}>
-        <Photo data={m.photo} />
-        <View style={s.fill}>
-          <Text style={s.name}>{m.name}</Text>
-          <Text style={s.copy}>{m.modes.join(' · ')}</Text>
-        </View>
-      </View>
-      <Text style={s.copy}>
-        {[m.goal, m.experience, m.split, m.frequency, m.window, m.regularity]
-          .filter(Boolean)
-          .join(' · ')}
-      </Text>
-      {!!m.bio && <Text style={s.copy}>{m.bio}</Text>}
-      {!!m.note && <Text style={s.copy}>{m.note}</Text>}
-      {!!m.current && <Text style={s.copy}>Now: {m.current}</Text>}
-      {!!m.next && <Text style={s.copy}>Next: {m.next}</Text>}
-      {match ? (
-        <>
-          <Text style={s.name}>Training fit</Text>
-          {(['today', 'regular'] as const).map((key) => {
-            const fit = match[key];
-            return (
-              <Text key={key} style={s.copy}>
-                {key === 'today' ? 'Today' : 'Regular'} ·{' '}
-                {fit
-                  ? `${fit.score === undefined ? '' : `${fit.score}/100 `}${fit.reason}`
-                  : 'Unavailable'}
-              </Text>
-            );
-          })}
-        </>
-      ) : (
+      <MemberProfile member={m} comparison={match || undefined} />
+      {!match && (
         <Button
           title={busy ? 'Comparing…' : 'Compare training'}
           disabled={busy}

@@ -27,9 +27,9 @@ type Attempt = {
   send?: () => void;
 };
 
-export function VoiceLog({ disabled, onSave }: VoiceProps) {
+export function VoiceLog({ disabled, onSave, onBusy }: VoiceProps) {
   const { language, t } = useLanguage();
-  const { s: theme, ink, mint, onMint } = useTheme();
+  const { s: theme, ink, surface } = useTheme();
   const [seconds, setSeconds] = useState(0);
   const active = useRef<Attempt | null>(null);
   const [phase, setPhase] = useState<'idle' | 'starting' | 'recording' | 'sending' | 'review'>(
@@ -37,6 +37,10 @@ export function VoiceLog({ disabled, onSave }: VoiceProps) {
   );
   const [hint, setHint] = useState('');
   const [draft, setDraft] = useState<Draft>();
+  useLayoutEffect(() => {
+    onBusy(!!hint || phase !== 'idle');
+    return () => onBusy(false);
+  }, [hint, phase, onBusy]);
   useEffect(() => {
     if (!hint || phase !== 'idle') return;
     const timer = setTimeout(() => setHint(''), 4500);
@@ -222,7 +226,7 @@ export function VoiceLog({ disabled, onSave }: VoiceProps) {
   }
 
   return (
-    <View style={[theme.row, { width: '100%', minHeight: 58 }]}>
+    <View style={[theme.row, { width: '100%', minHeight: 58, gap: 0 }]}>
       <View style={theme.fill} pointerEvents="none" accessibilityLiveRegion="polite">
         {phase === 'recording' && (
           <Text style={theme.name}>{seconds === 90 ? t('Time’s up') : `${t('Listening')} · ${seconds}s`}</Text>
@@ -241,7 +245,7 @@ export function VoiceLog({ disabled, onSave }: VoiceProps) {
         accessibilityState={{ disabled }}
         style={[
           s.mic,
-          { backgroundColor: mint },
+          { backgroundColor: ink },
           disabled && { opacity: 0.4 },
           phase === 'recording' && s.live,
         ]}
@@ -257,7 +261,7 @@ export function VoiceLog({ disabled, onSave }: VoiceProps) {
         onResponderRelease={(e) => finish(outside(e.nativeEvent))}
       >
         <View pointerEvents="none">
-          <Feather name={phase === 'sending' ? 'x' : 'mic'} size={26} color={onMint} />
+          <Feather name={phase === 'sending' ? 'x' : 'mic'} size={26} color={surface} />
         </View>
       </View>
       {draft && !disabled && (

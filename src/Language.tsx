@@ -9,10 +9,11 @@ const LanguageContext = createContext<{
   select: (next: Language) => Promise<void>;
 } | null>(null);
 
-export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguage] = useState<Language>('en-IN');
-  const [ready, setReady] = useState(false);
+export function LanguageProvider({ children, temporary }: { children: ReactNode; temporary?: Language }) {
+  const [language, setLanguage] = useState<Language>(temporary ?? 'en-IN');
+  const [ready, setReady] = useState(!!temporary);
   useEffect(() => {
+    if (temporary) return;
     let active = true;
     void AsyncStorage.getItem(key).then((value) => {
       if (active && isLanguage(value)) setLanguage(value);
@@ -22,9 +23,9 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       if (active) setReady(true);
     });
     return () => { active = false; };
-  }, []);
+  }, [temporary]);
   async function select(next: Language) {
-    await AsyncStorage.setItem(key, next);
+    if (!temporary) await AsyncStorage.setItem(key, next);
     setLanguage(next);
   }
   return (

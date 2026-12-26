@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image, ScrollView, Text } from 'react-native';
+import { ScrollView, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Profile } from './session';
 import { Button, Choices, Field, lightTheme } from './ui';
@@ -24,11 +24,6 @@ export function FirstVisit({
         contentContainerStyle={[s.body, { paddingVertical: 32 }]}
         keyboardShouldPersistTaps="handled"
       >
-        <Image
-          source={require('../assets/day_logo.png')}
-          style={{ width: 166, height: 36 }}
-          resizeMode="contain"
-        />
         <Text style={s.title}>Your training</Text>
         <Field label="First name" value={name} maxLength={48} onChangeText={setName} />
         <Text style={s.name}>Goal</Text>
