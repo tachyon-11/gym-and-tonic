@@ -7,6 +7,7 @@ import { circleFix, circleMobile, preciseCirclePermission } from './circleLocati
 import { nearbyPrompt, nearbyVenues, pilotVenues, type Zone } from './circleVenues';
 import { BottomSheet } from './Gym';
 import { Button, useTheme } from './ui';
+import { useLanguage } from './Language';
 
 function NearbyDetector({ render }: { render: (venues: Zone[]) => ReactNode }) {
   const [foreground, setForeground] = useState(() => AppState.currentState === 'active');
@@ -60,6 +61,7 @@ function NearbyDetector({ render }: { render: (venues: Zone[]) => ReactNode }) {
 export function NearbyVenuePrompt({
   eligible, storageKey,
 }: { eligible: boolean; storageKey: string }) {
+  const { t } = useLanguage();
   const { s, mint } = useTheme();
   const [dismissed, setDismissed] = useState<string[]>();
 
@@ -91,11 +93,11 @@ export function NearbyVenuePrompt({
         <View style={{ gap: 8, paddingRight: 44 }}>
           <View style={s.row}>
             <Feather name="map-pin" size={16} color={mint} />
-            <Text style={[s.label, { color: mint }]}>GYM NEARBY</Text>
+            <Text style={[s.label, { color: mint }]}>{t('GYM NEARBY')}</Text>
           </View>
-          <Text accessibilityRole="header" style={s.title}>Ready for today?</Text>
+          <Text accessibilityRole="header" style={s.title}>{t('Ready for today?')}</Text>
           <Text style={s.name}>{circleMobile ? venue.name : `(Demo) ${venue.name}`}</Text>
-          <Text style={s.copy}>Opens a demo roster with fictional members.</Text>
+          <Text style={s.copy}>{t('Opens a demo roster with fictional members.')}</Text>
         </View>
         <Button
           active

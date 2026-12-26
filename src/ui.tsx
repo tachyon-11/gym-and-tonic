@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, type ComponentProps } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { useLanguage } from './Language';
 
 function makeTheme(dark: boolean) {
   const mint = dark ? '#00F19F' : '#006e54';
@@ -85,6 +86,7 @@ export function Button({
   active = false,
   selected,
   disabled = false,
+  translateTitle = true,
 }: {
   title: string;
   accessibilityLabel?: string;
@@ -93,15 +95,17 @@ export function Button({
   active?: boolean;
   selected?: boolean;
   disabled?: boolean;
+  translateTitle?: boolean;
 }) {
   const { s, mint, onMint, tint, inset, muted } = useTheme();
+  const { t } = useLanguage();
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const foreground = disabled ? muted : active ? onMint : selected ? mint : undefined;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={translateTitle ? t(accessibilityLabel) : accessibilityLabel}
       accessibilityState={{ disabled, selected }}
       disabled={disabled}
       onPress={onPress}
@@ -122,20 +126,22 @@ export function Button({
     >
       {icon && <Feather name={icon} size={18} color={foreground ?? mint} />}
       <Text style={[s.buttonText, { flexShrink: 1, textAlign: 'center' }, foreground && { color: foreground }]}>
-        {title}
+        {translateTitle ? t(title) : title}
       </Text>
     </Pressable>
   );
 }
 
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+export function Field({ label, placeholder, ...props }: TextInputProps & { label: string }) {
   const { s, muted } = useTheme();
+  const { t } = useLanguage();
   return (
     <View style={{ gap: 4 }}>
-      <Text style={s.copy}>{label}</Text>
+      <Text style={s.copy}>{t(label)}</Text>
       <TextInput
         style={s.input}
-        accessibilityLabel={label}
+        accessibilityLabel={t(label)}
+        placeholder={placeholder && t(placeholder)}
         placeholderTextColor={muted}
         {...props}
       />

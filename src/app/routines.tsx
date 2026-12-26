@@ -9,7 +9,10 @@ import { SessionList } from '../SessionDetails';
 import { lastSet } from '../stats';
 import { Button, useTheme } from '../ui';
 
+import { useLanguage } from '../Language';
+
 function MuscleMap({ targets }: { targets: string[] }) {
+  const { t } = useLanguage();
   const { s, mint, line, inset } = useTheme();
   const shade = (group: string) => (targets.includes(group) ? mint : line);
   return (
@@ -53,7 +56,7 @@ function MuscleMap({ targets }: { targets: string[] }) {
               </G>
             ))}
           </Svg>
-          <Text style={s.label}>{back ? 'BACK' : 'FRONT'}</Text>
+          <Text style={s.label}>{t(back ? 'BACK' : 'FRONT')}</Text>
         </View>
       ))}
     </View>
@@ -61,6 +64,7 @@ function MuscleMap({ targets }: { targets: string[] }) {
 }
 
 export default function Routines() {
+  const { t } = useLanguage();
   const { s, mint, muted, line, tint } = useTheme();
   const { p, update, open } = usePreview();
   const [selected, setSelected] = useState(-1);
@@ -70,22 +74,22 @@ export default function Routines() {
       <View style={{ gap: 4 }}>
         <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'space-between' }]}>
           <Text accessibilityRole="header" style={s.title}>
-            Routines
+            {t('Routines')}
           </Text>
           <Button title="Create routine" onPress={() => open('Create routine')} />
         </View>
-        <Text style={s.copy}>Start a workout or check the plan first.</Text>
+        <Text style={s.copy}>{t('Start a workout or check the plan first.')}</Text>
       </View>
       <View style={{ gap: 12 }}>
         <Text accessibilityRole="header" aria-level={2} style={s.label}>
-          ROUTINE TEMPLATES
+          {t('ROUTINE TEMPLATES')}
         </Text>
         {routinesFor(p).map((routine, i) => {
           const { name } = routine;
           const { moves, targets, count, plan } = routinePlan(p, routine);
-          const description = `${moves.length} ${moves.length === 1 ? 'exercise' : 'exercises'} · ${count} ${count === 1 ? 'set' : 'sets'}`;
+          const description = `${moves.length} ${t(moves.length === 1 ? 'exercise' : 'exercises')} · ${count} ${t(count === 1 ? 'set' : 'sets')}`;
           const expanded = selected === i;
-          const planLabel = expanded ? 'Hide plan' : 'View plan';
+          const planLabel = t(expanded ? 'Hide plan' : 'View plan');
           return (
             <View
               key={name}
@@ -100,7 +104,7 @@ export default function Routines() {
                 onPress={() => setSelected(expanded ? -1 : i)}
               >
                 <View style={s.fill}>
-                  <Text style={s.name}>{name}</Text>
+                  <Text style={s.name}>{plan ? name : t(name)}</Text>
                   <Text style={[s.copy, { color: muted }]}>{description}</Text>
                 </View>
                 <View
@@ -114,7 +118,7 @@ export default function Routines() {
                 </View>
               </Pressable>
               <Text numberOfLines={1} style={s.copy}>
-                {moves.join(' · ')}
+                {moves.map(t).join(' · ')}
               </Text>
               <View style={s.row}>
                 <Button
@@ -134,8 +138,8 @@ export default function Routines() {
               {expanded && (
                 <View style={{ gap: 8, paddingTop: 8 }}>
                   <View style={s.row}>
-                    <Text style={[s.label, s.fill]}>EXERCISE</Text>
-                    <Text style={s.label}>PLAN</Text>
+                    <Text style={[s.label, s.fill]}>{t('EXERCISE')}</Text>
+                    <Text style={s.label}>{t('PLAN')}</Text>
                   </View>
                   {moves.map((move) => {
                     const last = lastSet(p.history, move);
@@ -145,9 +149,9 @@ export default function Routines() {
                         style={[s.row, { borderTopWidth: 1, borderColor: line, paddingTop: 8 }]}
                       >
                         <View style={s.fill}>
-                          <Text style={s.buttonText}>{move}</Text>
+                          <Text style={s.buttonText}>{t(move)}</Text>
                           <Text style={s.copy}>
-                            {last ? `Last set: ${setLabel(last)}` : 'No previous set'}
+                            {last ? `${t('Last set')}: ${setLabel(last)}` : t('No previous set')}
                           </Text>
                         </View>
                         <Text style={[s.buttonText, { maxWidth: '50%', textAlign: 'right' }]}>
@@ -156,8 +160,8 @@ export default function Routines() {
                       </View>
                     );
                   })}
-                  <Text style={s.label}>TARGET MUSCLES</Text>
-                  <Text style={s.copy}>{targets.join(' · ')}</Text>
+                  <Text style={s.label}>{t('TARGET MUSCLES')}</Text>
+                  <Text style={s.copy}>{targets.map(t).join(' · ')}</Text>
                   <MuscleMap targets={targets} />
                 </View>
               )}
@@ -167,17 +171,17 @@ export default function Routines() {
       </View>
       <View style={{ gap: 8 }}>
         <Text accessibilityRole="header" aria-level={2} style={s.label}>
-          TRAINING TOOLS
+          {t('TRAINING TOOLS')}
         </Text>
         <Button title="Identify equipment" onPress={() => open('Equipment')} />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Split & training preferences"
+          accessibilityLabel={t('Split & training preferences')}
           aria-expanded={settings}
           onPress={() => setSettings(!settings)}
           style={({ pressed }) => [s.button, s.row, { opacity: pressed ? 0.6 : 1 }]}
         >
-          <Text style={[s.buttonText, { flexShrink: 1 }]}>Split &amp; training preferences</Text>
+          <Text style={[s.buttonText, { flexShrink: 1 }]}>{t('Split & training preferences')}</Text>
           <Feather name={settings ? 'chevron-up' : 'chevron-down'} size={16} color={mint} />
         </Pressable>
         {settings && <Training p={p} update={update} />}

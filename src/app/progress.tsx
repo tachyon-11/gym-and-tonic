@@ -24,6 +24,8 @@ import {
   type Period,
 } from '../stats';
 
+import { useLanguage } from '../Language';
+
 function DateField({
   label,
   value,
@@ -199,6 +201,7 @@ function Trend({ series, first, last }: { series: Series[]; first: string; last:
 }
 
 export default function ProgressScreen() {
+  const { t } = useLanguage();
   const { s, mint, ink, muted, inset, chart: colors } = useTheme();
   const { p, update, token } = usePreview();
   const [period, setPeriod] = useState<Period>('Last 4 weeks');
@@ -268,7 +271,7 @@ export default function ProgressScreen() {
     <>
       <View style={s.row}>
         <Text accessibilityRole="header" style={[s.title, s.fill]}>
-          Progress
+          {t('Progress')}
         </Text>
         <Pressable
           ref={trigger}
@@ -321,7 +324,7 @@ export default function ProgressScreen() {
                     style={[s.row, { minHeight: 44 }]}
                   >
                     <Feather name="chevron-left" size={18} color={mint} />
-                    <Text style={s.buttonText}>Custom dates</Text>
+                    <Text style={s.buttonText}>{t('Custom dates')}</Text>
                   </Pressable>
                   <DateField
                     label="From"
@@ -385,8 +388,8 @@ export default function ProgressScreen() {
       )}
       <View style={s.card}>
         <View style={s.row}>
-          <Text style={[s.label, s.fill]}>CONSISTENCY</Text>
-          <Text style={[s.label, { color: mint }]}>{sample ? 'SAMPLE DATA' : 'YOUR LOG'}</Text>
+          <Text style={[s.label, s.fill]}>{t('CONSISTENCY')}</Text>
+          <Text style={[s.label, { color: mint }]}>{t(sample ? 'SAMPLE DATA' : 'YOUR LOG')}</Text>
         </View>
         <View style={s.row}>
           {[
@@ -396,7 +399,7 @@ export default function ProgressScreen() {
           ].map(([n, title]) => (
             <View key={title} style={{ flexGrow: 1 }}>
               <Text style={s.name}>{n}</Text>
-              <Text style={s.copy}>{title}</Text>
+              <Text style={s.copy}>{t(String(title))}</Text>
             </View>
           ))}
         </View>
@@ -470,7 +473,7 @@ export default function ProgressScreen() {
           </Text>
         ) : mode === 'Body part' ? (
           <>
-            <Text style={s.label}>SETS BY PRIMARY MUSCLE</Text>
+            <Text style={s.label}>{t('SETS BY PRIMARY MUSCLE')}</Text>
             <Radar values={distribution} />
             {chartData &&
               muscles.map((name, index) => (
@@ -482,7 +485,7 @@ export default function ProgressScreen() {
           </>
         ) : (
           <>
-            <Text style={s.label}>EXERCISE TREND / WEEKLY</Text>
+            <Text style={s.label}>{t('EXERCISE TREND / WEEKLY')}</Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Choose exercises"
@@ -551,19 +554,19 @@ export default function ProgressScreen() {
             {series.some((line) => line.values.some((v) => v !== null)) ? (
               <Trend series={series} first={first} last={first === last ? '' : last} />
             ) : (
-              <Text style={s.copy}>No weights logged. Select Most reps to view your trend.</Text>
+              <Text style={s.copy}>{t('No weights logged. Select Most reps to view your trend.')}</Text>
             )}
             {chartData && (
               <>
                 <Text accessibilityRole="header" aria-level={2} style={s.name}>
                   Weekly {metric.toLowerCase()}
                 </Text>
-                <Text style={s.copy}>Weeks without a value are omitted.</Text>
+                <Text style={s.copy}>{t('Weeks without a value are omitted.')}</Text>
                 {series.map(({ name, values }) => (
                   <View key={name} style={{ gap: 4 }}>
                     <Text style={s.buttonText}>{name}</Text>
                     {values.every((value) => value === null) && (
-                      <Text style={s.copy}>No values in this range.</Text>
+                      <Text style={s.copy}>{t('No values in this range.')}</Text>
                     )}
                     {values.map((value, index) =>
                       value === null ? null : (
@@ -576,7 +579,7 @@ export default function ProgressScreen() {
                 ))}
               </>
             )}
-            <Text style={s.label}>LATEST SETS</Text>
+            <Text style={s.label}>{t('LATEST SETS')}</Text>
             {sets
               .filter((e) => chosen.includes(e.lift))
               .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))

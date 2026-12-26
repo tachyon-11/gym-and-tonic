@@ -13,16 +13,19 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { Button, useTheme } from './ui';
 
 import { apiBase } from './backend';
+import { useLanguage } from './Language';
+import type { Language } from './languages';
 
 const canSpeak = Platform.OS !== 'web' || typeof speechSynthesis !== 'undefined';
 
-export async function tonicRequest(
-  path: 'voice' | 'question' | 'speak' | 'chat' | 'target' | 'coach' | 'equipment' | 'summary' | 'workout-edits',
+async function tonicRequest(
+  language: Language,
+  path: 'voice' | 'question' | 'speak' | 'chat' | 'target' | 'coach' | 'equipment' | 'summary' | 'workout-edits' | 'translate',
   body: BodyInit,
   type = 'application/json',
   signal?: AbortSignal,
 ) {
-  const headers: Record<string, string> = { 'Content-Type': type };
+  const headers: Record<string, string> = { 'Content-Type': type, 'X-Tonic-Language': language };
   const controller = new AbortController();
   const stop = () => controller.abort();
   const timeout = setTimeout(stop, 55000);
@@ -71,7 +74,18 @@ export async function tonicRequest(
   }
 }
 
+export function useTonicRequest() {
+  const { language } = useLanguage();
+  return useCallback(
+    (path: Parameters<typeof tonicRequest>[1], body: BodyInit, type?: string, signal?: AbortSignal) =>
+      tonicRequest(language, path, body, type, signal),
+    [language],
+  );
+}
+
 export function useSpokenReply(text: string, notify: (message: string) => void) {
+  const { language } = useLanguage();
+  const tonicRequest = useTonicRequest();
   useEffect(() => {
     if (!text) return;
     const request = new AbortController();
@@ -85,7 +99,7 @@ export function useSpokenReply(text: string, notify: (message: string) => void) 
       notify('Bulbul unavailable. Using device voice.');
       stop = () => void Speech.stop();
       Speech.speak(text, {
-        language: /[\u0900-\u097f]/.test(text) ? 'hi-IN' : 'en-IN',
+        language,
         onError: unavailable,
       });
     }
@@ -118,7 +132,7 @@ export function useSpokenReply(text: string, notify: (message: string) => void) 
       request.abort();
       stop();
     };
-  }, [text, notify]);
+  }, [text, notify, language, tonicRequest]);
 }
 
 export function Microphone({
@@ -135,6 +149,8 @@ export function Microphone({
   startOnOpen?: boolean;
 }) {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const tonicRequest = useTonicRequest();
+  const { t } = useLanguage();
   const { s, mint, inset, danger } = useTheme();
   const [state, setState] = useState<'idle' | 'starting' | 'recording' | 'sending'>(
     startOnOpen ? 'starting' : 'idle',
@@ -250,7 +266,7 @@ export function Microphone({
         }
       }
     },
-    [recorder, onQuestionStart],
+    [recorder, onQuestionStart, tonicRequest],
   );
 
   const expire = useEffectEvent(
@@ -285,7 +301,7 @@ export function Microphone({
           {children}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={label}
+            accessibilityLabel={t(label)}
             onPress={start}
             style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
           >
@@ -296,38 +312,38 @@ export function Microphone({
         <>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={label}
+            accessibilityLabel={t(label)}
             style={[s.row, s.button, { alignItems: 'center', justifyContent: 'center' }]}
             onPress={start}
           >
             <Feather name="mic" size={19} color={mint} />
-            <Text style={[s.buttonText, { color: mint }]}>{label}</Text>
+            <Text style={[s.buttonText, { color: mint }]}>{t(label)}</Text>
           </Pressable>
-          <Text style={s.copy}>Audio is sent only if you choose Use recording.</Text>
+          <Text style={s.copy}>{t('Audio is sent only if you choose Use recording.')}</Text>
         </>
       ) : state === 'recording' ? (
         <>
           <View style={s.row}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: danger }} />
             <Text accessibilityLiveRegion="polite" aria-live="polite" style={s.buttonText}>
-              Recording
+              {t('Recording')}
             </Text>
             <Text style={[s.copy, { fontVariant: ['tabular-nums'] }]}>
               0:{String(seconds).padStart(2, '0')} / 0:25
             </Text>
           </View>
-          <Text style={s.copy}>Use recording stops and sends the audio for transcription.</Text>
+          <Text style={s.copy}>{t('Use recording stops and sends the audio for transcription.')}</Text>
           <View style={[s.row, { flexWrap: 'wrap' }]}>
             <Button active title="Use recording" onPress={() => stop(true)} />
             <Button title="Discard recording" onPress={() => stop(false)} />
           </View>
         </>
       ) : (
-        <Text style={s.copy}>{state === 'starting' ? 'Starting microphone…' : 'Processing…'}</Text>
+        <Text style={s.copy}>{t(state === 'starting' ? 'Starting microphone…' : 'Processing…')}</Text>
       )}
       {!!error && (
         <Text accessibilityRole="alert" style={s.error}>
-          {error}
+          {t(error)}
         </Text>
       )}
     </View>

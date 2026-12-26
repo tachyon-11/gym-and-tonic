@@ -2,10 +2,13 @@ import { useState } from 'react';
 import { Image, Platform, Text, View } from 'react-native';
 import * as Picker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { tonicRequest } from './Tonic';
+import { useTonicRequest } from './Tonic';
+import { useLanguage } from './Language';
 import { Button, useTheme } from './ui';
 
 export function Equipment() {
+  const tonicRequest = useTonicRequest();
+  const { t } = useLanguage();
   const { s } = useTheme();
   const [photo, setPhoto] = useState('');
   const [answer, setAnswer] = useState('');
@@ -75,12 +78,12 @@ export function Equipment() {
       {photo ? (
         <Image
           source={{ uri: `data:image/jpeg;base64,${photo}` }}
-          accessibilityLabel="Machine photo"
+          accessibilityLabel={t('Machine photo')}
           style={{ width: '100%', height: 185 }}
           resizeMode="contain"
         />
       ) : (
-        <Text style={s.copy}>Include the machine and label, not people.</Text>
+        <Text style={s.copy}>{t('Include the machine and label, not people.')}</Text>
       )}
       <View style={s.wrap}>
         <Button
@@ -93,10 +96,10 @@ export function Equipment() {
         <Button icon="image" title="Choose photo" disabled={busy} onPress={() => pick(false)} />
       </View>
       {busy ? (
-        <Text style={s.copy}>Processing…</Text>
+        <Text style={s.copy}>{t('Processing…')}</Text>
       ) : answer ? (
         <>
-          <Text style={s.label}>AI SUGGESTION</Text>
+          <Text style={s.label}>{t('AI SUGGESTION')}</Text>
           <Text selectable style={s.copy}>
             {answer}
           </Text>

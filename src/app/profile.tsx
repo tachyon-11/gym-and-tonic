@@ -6,10 +6,15 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { appearances, best, classify, goals, lifts, tags } from '../session';
 import { Button, Choices, Field, useTheme, toggle } from '../ui';
 import { usePreview } from '../preview';
+import { useLanguage } from '../Language';
+import { isLanguage, languages } from '../languages';
 
 export default function ProfileScreen() {
   const { s, mint, muted, onMint } = useTheme();
   const { p, update, open } = usePreview();
+  const { language, select, t } = useLanguage();
+  const [languageOpen, setLanguageOpen] = useState(false);
+  const [languageBusy, setLanguageBusy] = useState(false);
   const [all, setAll] = useState(false);
   const [section, setSection] = useState('');
   const [error, setError] = useState('');
@@ -59,13 +64,13 @@ export default function ProfileScreen() {
   return (
     <>
       <Text accessibilityRole="header" style={s.title}>
-        Profile
+        {t('Profile')}
       </Text>
-      {!!error && <Text style={s.error}>{error}</Text>}
+      {!!error && <Text accessibilityRole="alert" style={s.error}>{t(error)}</Text>}
       <View style={s.row}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Choose profile photo"
+          accessibilityLabel={t('Choose profile photo')}
           onPress={photo}
           disabled={photoBusy}
         >
@@ -92,14 +97,14 @@ export default function ProfileScreen() {
           </View>
         </Pressable>
         <View style={s.fill}>
-          <Text style={s.name}>{p.name || 'Your name'}</Text>
-          <Text style={s.copy}>{[p.experience, p.time].filter(Boolean).join(' · ')}</Text>
-          <Text style={s.copy}>Contact details stay on this phone.</Text>
+          <Text style={s.name}>{p.name || t('Your name')}</Text>
+          <Text style={s.copy}>{[p.experience, p.time].filter(Boolean).map(t).join(' · ')}</Text>
+          <Text style={s.copy}>{t('Contact details stay on this phone.')}</Text>
         </View>
       </View>
       <View style={s.card}>
         <View style={s.row}>
-          <Text style={[s.label, s.fill]}>PERSONAL RECORDS / KG</Text>
+          <Text style={[s.label, s.fill]}>{t('PERSONAL RECORDS / KG')}</Text>
           <Button
             icon="edit-2"
             title="Edit"
@@ -111,16 +116,54 @@ export default function ProfileScreen() {
           {lifts.map((l) => (
             <View key={l} style={s.fill}>
               <Text style={[s.title, { color: mint }]}>{best(p.history, l) || '—'}</Text>
-              <Text style={s.copy}>{l}</Text>
+              <Text style={s.copy}>{t(l)}</Text>
             </View>
           ))}
         </View>
         {p.history.some((e) => e.date === 'Demo') && (
-          <Text style={s.copy}>Includes sample lifts.</Text>
+          <Text style={s.copy}>{t('Includes sample lifts.')}</Text>
         )}
       </View>
       <View style={s.card}>
-        <Text style={s.label}>APPEARANCE</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${t('Language')} · ${languages[language]}`}
+          accessibilityState={{ expanded: languageOpen }}
+          onPress={() => setLanguageOpen(!languageOpen)}
+          style={[s.row, { minHeight: 44 }]}
+        >
+          <Feather name="globe" size={21} color={mint} />
+          <View style={s.fill}>
+            <Text style={s.name}>{t('Language')}</Text>
+            <Text style={s.copy}>{languages[language]}</Text>
+          </View>
+          <Feather name={languageOpen ? 'chevron-up' : 'chevron-down'} size={19} color={muted} />
+        </Pressable>
+        {languageOpen && (
+          <>
+            <Text style={s.copy}>{t('Changes app text and AI replies on this device.')}</Text>
+            <View style={s.wrap}>
+              {Object.entries(languages).map(([code, name]) => (
+                <Button key={code} title={name} selected={code === language} disabled={languageBusy}
+                  onPress={async () => {
+                    if (!isLanguage(code) || code === language) return;
+                    setLanguageBusy(true);
+                    setError('');
+                    try {
+                      await select(code);
+                    } catch {
+                      setError('Could not save the language. Try again.');
+                    } finally {
+                      setLanguageBusy(false);
+                    }
+                  }} />
+              ))}
+            </View>
+          </>
+        )}
+      </View>
+      <View style={s.card}>
+        <Text style={s.label}>{t('APPEARANCE')}</Text>
         <View style={s.row}>
           {appearances.map((appearance) => (
             <View key={appearance} style={s.fill}>
@@ -137,15 +180,15 @@ export default function ProfileScreen() {
         <View key={title} style={s.card}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={title}
+            accessibilityLabel={t(title)}
             accessibilityState={{ expanded: section === title }}
             style={[s.row, { minHeight: 44 }]}
             onPress={() => setSection(section === title ? '' : title)}
           >
             <Feather name={icon} size={21} color={mint} />
             <View style={s.fill}>
-              <Text style={s.name}>{title}</Text>
-              {section !== title && <Text style={s.copy}>{summary}</Text>}
+              <Text style={s.name}>{t(title)}</Text>
+              {section !== title && <Text style={s.copy}>{t(summary)}</Text>}
             </View>
             <Feather
               name={section === title ? 'chevron-up' : 'chevron-down'}
@@ -162,8 +205,7 @@ export default function ProfileScreen() {
                   onChangeText={(name) => update({ name })}
                 />
                 <Text style={s.copy}>
-                  Optional contacts are stored locally, unencrypted. Use sample data on shared
-                  devices.
+                  {t('Optional contacts are stored locally, unencrypted. Use sample data on shared devices.')}
                 </Text>
                 <Field
                   label="Private email"
@@ -197,7 +239,7 @@ export default function ProfileScreen() {
                   }}
                 />
                 {!p.goals.length && !all && (
-                  <Text style={s.copy}>Try “build muscle” or browse tags.</Text>
+                  <Text style={s.copy}>{t('Try “build muscle” or browse tags.')}</Text>
                 )}
                 <View style={s.wrap}>
                   {(all ? tags : p.goals).map((tag) => (

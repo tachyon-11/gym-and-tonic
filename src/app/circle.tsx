@@ -9,7 +9,10 @@ import { post, type Partner } from '../LiveGymSession';
 import { usePreview } from '../preview';
 import { Button, useTheme } from '../ui';
 
+import { useLanguage } from '../Language';
+
 export default function Circle() {
+  const { t } = useLanguage();
   const { s } = useTheme();
   const { p, token, demoFriends, setDemoFriend } = usePreview();
   const [partners, setPartners] = useState<Partner[]>();
@@ -61,7 +64,7 @@ export default function Circle() {
   return (
     <>
       <Text accessibilityRole="header" style={s.title}>
-        Circle
+        {t('Circle')}
       </Text>
       <LiveGym
         p={p}
@@ -74,23 +77,23 @@ export default function Circle() {
         blocked={blocked}
       />
       <Text accessibilityRole="header" style={s.name}>
-        My training partners
+        {t('My training partners')}
       </Text>
       {demoPeople.filter((person) => demoFriends.includes(person.id)).map((person) => (
         <View key={person.id} style={[s.card, s.row]}>
           <Portrait person={person} demo />
           <View style={s.fill}>
             <Text style={s.name}>{person.name}</Text>
-            <Text style={s.label}>DEMO</Text>
+            <Text style={s.label}>{t('DEMO')}</Text>
           </View>
           <Button title="Remove" accessibilityLabel={`Remove ${person.name}`} onPress={() => setDemoFriend(person.id, false)} />
         </View>
       ))}
       {!token && demoFriends.length ? null : !token || !circleBase ? (
         <Text style={s.copy}>
-          {!token
+          {t(!token
             ? 'Sign in on Android to connect at the gym.'
-            : 'Partner pairing isn’t configured for this build.'}
+            : 'Partner pairing isn’t configured for this build.')}
         </Text>
       ) : error ? (
         <>
@@ -100,9 +103,9 @@ export default function Circle() {
           <Button title="Retry" onPress={reload} />
         </>
       ) : !partners ? (
-        <Text style={s.copy}>Loading…</Text>
+        <Text style={s.copy}>{t('Loading…')}</Text>
       ) : !partners.length ? (
-        <Text style={s.copy}>When you’re both visible at the gym, scan a QR code to connect.</Text>
+        <Text style={s.copy}>{t('When you’re both visible at the gym, scan a QR code to connect.')}</Text>
       ) : (
         partners.map(({ id, name, photo }) => (
           <View key={id} style={s.card}>
@@ -120,7 +123,7 @@ export default function Circle() {
             {selected === id && (
               <>
                 <Text style={s.copy}>
-                  Remove disconnects you both. Block also hides you from each other.
+                  {t('Remove disconnects you both. Block also hides you from each other.')}
                 </Text>
                 <View style={s.wrap}>
                   <Button title="Remove" disabled={busy} onPress={() => change('remove', id)} />

@@ -13,6 +13,7 @@ import { maxBytes, parseDraft, voiceWav, type Draft } from './VoiceLogData';
 import type { VoiceProps } from './VoiceLogMic';
 import { VoiceReview } from './VoiceLogReview';
 import { apiBase } from './backend';
+import { useLanguage } from './Language';
 
 const endpoint = `${apiBase}/voice`;
 const auth = getAuth();
@@ -27,6 +28,7 @@ type Attempt = {
 };
 
 export function VoiceLog({ disabled, onSave }: VoiceProps) {
+  const { language, t } = useLanguage();
   const { s: theme, ink, mint, onMint } = useTheme();
   const [seconds, setSeconds] = useState(0);
   const active = useRef<Attempt | null>(null);
@@ -91,7 +93,7 @@ export function VoiceLog({ disabled, onSave }: VoiceProps) {
         method: 'POST',
         signal: attempt.abort.signal,
         body,
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'audio/wav', 'X-Unit': 'kg' },
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'audio/wav', 'X-Unit': 'kg', 'X-Tonic-Language': language },
       });
       if (!current(attempt)) return;
       if (response.status === 401) return reset('Sign in again to use voice.');
@@ -223,19 +225,19 @@ export function VoiceLog({ disabled, onSave }: VoiceProps) {
     <View style={[theme.row, { width: '100%', minHeight: 58 }]}>
       <View style={theme.fill} pointerEvents="none" accessibilityLiveRegion="polite">
         {phase === 'recording' && (
-          <Text style={theme.name}>{seconds === 90 ? 'Time’s up' : `Listening · ${seconds}s`}</Text>
+          <Text style={theme.name}>{seconds === 90 ? t('Time’s up') : `${t('Listening')} · ${seconds}s`}</Text>
         )}
         {!!hint && (
           <View style={theme.row}>
             {phase === 'sending' && <ActivityIndicator color={ink} size="small" />}
-            <Text style={[theme.copy, theme.fill, { fontSize: 13, lineHeight: 18 }]}>{hint}</Text>
+            <Text style={[theme.copy, theme.fill, { fontSize: 13, lineHeight: 18 }]}>{t(hint)}</Text>
           </View>
         )}
       </View>
       <View
         accessible
         accessibilityRole="button"
-        accessibilityLabel={phase === 'sending' ? 'Cancel upload' : 'Hold to record sets'}
+        accessibilityLabel={t(phase === 'sending' ? 'Cancel upload' : 'Hold to record sets')}
         accessibilityState={{ disabled }}
         style={[
           s.mic,

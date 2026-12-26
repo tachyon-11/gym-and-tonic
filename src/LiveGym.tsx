@@ -21,6 +21,7 @@ import {
 } from './LiveGymSession';
 import type { Profile } from './session';
 import { Button, Choices, useTheme } from './ui';
+import { useLanguage } from './Language';
 
 type Props = {
   p: Profile;
@@ -35,6 +36,7 @@ type Props = {
 export function LiveGym({
   p, token, onDemo, onNearbyPreview, onPartnersChanged, partners, blocked = [], workoutNearby = false,
 }: Props & { workoutNearby?: boolean }) {
+  const { t } = useLanguage();
   const { s, mint, muted } = useTheme();
   const session = useRef<LiveSession | null>(null);
   const [phase, setPhase] = useState<'off' | 'live' | 'leaving'>('off');
@@ -171,17 +173,17 @@ export function LiveGym({
   return (
     <>
       {!workoutNearby && (showLegacy || venue || anywhere) && (
-        <Text accessibilityRole="header" style={s.title}>{anywhere ? 'Nearby people' : 'Here now'}</Text>
+        <Text accessibilityRole="header" style={s.title}>{t(anywhere ? 'Nearby people' : 'Here now')}</Text>
       )}
       {phase === 'off' && !venue && !anywhere && (
         <>
           {onDemo && <Button title="Explore demo gym" active={!supported} onPress={onDemo} />}
           {!!onNearbyPreview && (
             <View style={s.card}>
-              <Text accessibilityRole="header" style={s.name}>Nearby places</Text>
+              <Text accessibilityRole="header" style={s.name}>{t('Nearby places')}</Text>
               <Text style={s.copy}>
-                {preview ? 'Sample location · Bengaluru · ' : 'Gyms and sports venues '}
-                {preview ? 'Within ' : 'within '}{nearbyRadius} m
+                {t(preview ? 'Sample location · Bengaluru · ' : 'Gyms and sports venues ')}
+                {t(preview ? 'Within ' : 'within ')}{nearbyRadius} m
               </Text>
               {!preview && (
                 <Button
@@ -220,7 +222,7 @@ export function LiveGym({
             </View>
           )}
           {!!onNearbyPreview && supported && circleBase && (
-            <Button title={`Nearby people · ${nearbyRadius} m`} onPress={() => {
+            <Button title={`${t('Nearby people')} · ${nearbyRadius} m`} onPress={() => {
               setMessage('');
               setAnywhere(true);
             }} />
@@ -239,7 +241,7 @@ export function LiveGym({
             {target.name} · {target.radius} m
           </Text>
           {target.id === 'hill-ridge-test' && (
-            <Text style={s.copy}>Residential complex, not a verified gym.</Text>
+            <Text style={s.copy}>{t('Residential complex, not a verified gym.')}</Text>
           )}
         </View>
       )}
@@ -259,8 +261,7 @@ export function LiveGym({
               ) : (
                 <>
                   <Text style={s.copy}>
-                    Share precise location here every 30 seconds. You start hidden. If you go visible,
-                    nearby members can see your profile for up to 5 minutes after your last check.
+                    {t('Share precise location here every 30 seconds. You start hidden. If you go visible, nearby members can see your profile for up to 5 minutes after your last check.')}
                   </Text>
                   <Button active title="Use precise location · Start hidden" onPress={start} />
                 </>
@@ -268,7 +269,7 @@ export function LiveGym({
             </>
           ) : (
             <Text style={s.copy}>
-              {!supported ? 'Sign in on mobile to use live discovery.' : 'Live venue discovery isn’t configured for this build.'}
+              {t(!supported ? 'Sign in on mobile to use live discovery.' : 'Live venue discovery isn’t configured for this build.')}
             </Text>
           )}
           {!!message && (
@@ -278,19 +279,19 @@ export function LiveGym({
           )}
         </>
       ) : phase === 'leaving' ? (
-        <Text style={s.copy}>Leaving…</Text>
+        <Text style={s.copy}>{t('Leaving…')}</Text>
       ) : (
         <>
           <View style={s.row}>
             <Text style={[s.copy, s.fill]} accessibilityLiveRegion="polite">
-              {saving ? 'Updating…' : visible ? 'Visible' : 'Hidden'}
-              {visit?.state !== 'inside' && (visit ? ' · Stay here for 2 min' : ' · Locating…')}
+              {t(saving ? 'Updating…' : visible ? 'Visible' : 'Hidden')}
+              {visit?.state !== 'inside' && ` · ${t(visit ? 'Stay here for 2 min' : 'Locating…')}`}
             </Text>
             <Button title="Leave" onPress={() => stop()} />
           </View>
           {!!visit && (
             <View style={s.card}>
-              <Text style={s.label}>TODAY’S INTENT</Text>
+              <Text style={s.label}>{t('TODAY’S INTENT')}</Text>
               {saving ? (
                 <Text style={s.copy}>{intent}</Text>
               ) : (

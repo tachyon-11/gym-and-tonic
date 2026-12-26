@@ -5,7 +5,8 @@ import { Feather } from '@expo/vector-icons';
 import { tonicLoad, validPriorities } from './load';
 import { exampleHistory, muscles } from './stats';
 import { usePreview } from './preview';
-import { tonicRequest } from './Tonic';
+import { useTonicRequest } from './Tonic';
+import { useLanguage } from './Language';
 import { Button, Choices, useTheme, toggle } from './ui';
 import type { Profile } from './session';
 
@@ -21,6 +22,8 @@ function demo(now: Date) {
 }
 
 export function LoadCard() {
+  const tonicRequest = useTonicRequest();
+  const { t } = useLanguage();
   const { s, mint, ink, line, dark, tint } = useTheme();
   const { p, update } = usePreview();
   const [expanded, setExpanded] = useState(false);
@@ -86,15 +89,15 @@ export function LoadCard() {
   return (
     <View style={[s.card, { backgroundColor: dark ? '#14282a' : tint }]}>
       <View style={s.row}>
-        <Text style={[s.label, s.fill, { color: mint }]}>TONIC LOAD</Text>
+        <Text style={[s.label, s.fill, { color: mint }]}>{t('TONIC LOAD')}</Text>
         <Text style={s.label}>
-          {sample
+          {t(sample
             ? 'SAMPLE WEEK'
             : goal
               ? 'SARVAM GOAL'
               : calibrating
                 ? 'CALIBRATING'
-                : 'THIS WEEK'}
+                : 'THIS WEEK')}
         </Text>
       </View>
       <View style={[s.row, { gap: 18 }]}>
@@ -122,37 +125,37 @@ export function LoadCard() {
             >
               {total}
             </Text>
-            <Text style={s.label}>POINTS</Text>
+            <Text style={s.label}>{t('POINTS')}</Text>
           </View>
           <Text style={s.buttonText}>
-            {total} / {target} pts
+            {total} / {target} {t('pts')}
           </Text>
-          <Text style={s.label}>WEEKLY GOAL</Text>
+          <Text style={s.label}>{t('WEEKLY GOAL')}</Text>
         </View>
         <View style={[s.fill, { gap: 10 }]}>
-          <Text style={[s.label, { color: mint }]}>YOUR GOAL</Text>
+          <Text style={[s.label, { color: mint }]}>{t('YOUR GOAL')}</Text>
           <Text style={s.name} numberOfLines={4}>
-            {p.goal.trim() || p.goals.join(' · ') || 'Stay consistent'}
+            {p.goal.trim() || p.goals.map(t).join(' · ') || t('Stay consistent')}
           </Text>
           <Text style={s.copy}>
             {activeDays}
-            {p.days.length ? ` / ${p.days.length}` : ''} training days
+            {p.days.length ? ` / ${p.days.length}` : ''} {t('training days')}
           </Text>
         </View>
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Load details"
+        accessibilityLabel={t('Load details')}
         accessibilityState={{ expanded }}
         onPress={() => setExpanded(!expanded)}
         style={[s.row, { minHeight: 44 }]}
       >
         <Text style={[s.copy, s.fill]}>
           {total >= target
-            ? 'Goal met · no need to add more'
-            : `${Math.round((total / target) * 100)}% of weekly goal`}
+            ? t('Goal met · no need to add more')
+            : `${Math.round((total / target) * 100)}% ${t('of weekly goal')}`}
         </Text>
-        <Text style={[s.buttonText, { color: mint }]}>Load details</Text>
+        <Text style={[s.buttonText, { color: mint }]}>{t('Load details')}</Text>
         <Feather name={expanded ? 'chevron-up' : 'chevron-down'} color={mint} size={16} />
       </Pressable>
       {expanded && (
@@ -170,15 +173,15 @@ export function LoadCard() {
           </Text>
           {priorities.length ? (
             <>
-              <Text style={s.label}>PRIORITY ACTIVITIES</Text>
-              <Text style={s.name}>{priorities.join(' · ')}</Text>
+              <Text style={s.label}>{t('PRIORITY ACTIVITIES')}</Text>
+              <Text style={s.name}>{priorities.map(t).join(' · ')}</Text>
               <Text style={s.copy}>
                 Extra credit for progress here. Other activities still count.
               </Text>
             </>
           ) : (
             <>
-              <Text style={s.label}>OPTIONAL FOCUS AREAS</Text>
+              <Text style={s.label}>{t('OPTIONAL FOCUS AREAS')}</Text>
               <Choices
                 items={muscles}
                 selected={focus}

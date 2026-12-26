@@ -1,5 +1,7 @@
 import { type ComponentRef, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Microphone, tonicRequest, useSpokenReply } from './Tonic';
+import { Microphone, useTonicRequest, useSpokenReply } from './Tonic';
+import { useLanguage } from './Language';
+import { languages } from './languages';
 import { Equipment } from './Equipment';
 import { ExerciseThumbnail } from './ExerciseThumbnail';
 import { LiveGym } from './LiveGym';
@@ -94,6 +96,7 @@ function Exercise({
   editRest: () => void;
 }) {
   const { s, mint, muted, danger } = useTheme();
+  const { t } = useLanguage();
   const { p, token } = usePreview();
   const last = onRest && lastSet(p.history, name);
   const [invalid, setInvalid] = useState('');
@@ -106,11 +109,11 @@ function Exercise({
   return (
     <View style={s.card}>
       <View style={s.row}>
-        <Text style={[s.name, s.fill]}>{name}</Text>
+        <Text style={[s.name, s.fill]}>{t(name)}</Text>
         {onNote && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Comment on ${name}`}
+            accessibilityLabel={`${t('Comment')} · ${t(name)}`}
             style={setStyles.action}
             onPress={() => onNote(note === '' ? undefined : (note ?? ''))}
           >
@@ -120,19 +123,19 @@ function Exercise({
       </View>
       {note !== undefined && (
         <TextInput
-          accessibilityLabel={`${name} comment`}
+          accessibilityLabel={`${t(name)} · ${t('Comment')}`}
           value={note}
           onChangeText={onNote}
           multiline
-          placeholder="Exercise note"
+          placeholder={t('Exercise note')}
           placeholderTextColor={muted}
           style={s.input}
         />
       )}
       <View style={setStyles.row}>
-        <Text style={[s.label, setStyles.number]}>SET</Text>
-        <Text style={[s.label, setStyles.cell]}>KG</Text>
-        <Text style={[s.label, setStyles.cell]}>REPS</Text>
+        <Text style={[s.label, setStyles.number]}>{t('SET')}</Text>
+        <Text style={[s.label, setStyles.cell]}>{t('KG')}</Text>
+        <Text style={[s.label, setStyles.cell]}>{t('REPS')}</Text>
         <View style={{ width: onRest ? 94 : 44 }} />
       </View>
       {sets.map((set, i) => {
@@ -148,7 +151,7 @@ function Exercise({
             <View style={[setStyles.row, setStyles.setRow, resting && { borderColor: mint }]}>
               <Text style={[s.copy, setStyles.number]}>{i + 1}</Text>
               <TextInput
-                accessibilityLabel={`${name} set ${i + 1} kg`}
+                accessibilityLabel={`${t(name)} · ${t('set')} ${i + 1} · ${t('KG')}`}
                 value={kgValue}
                 selectTextOnFocus={suggested}
                 onChangeText={(kg) => edit(i, { kg, reps: repsValue, checked: undefined })}
@@ -158,7 +161,7 @@ function Exercise({
                 style={[s.input, setStyles.cell, suggested && { opacity: 0.72 }]}
               />
               <TextInput
-                accessibilityLabel={`${name} set ${i + 1} reps`}
+                accessibilityLabel={`${t(name)} · ${t('set')} ${i + 1} · ${t('REPS')}`}
                 keyboardType="number-pad"
                 value={repsValue}
                 selectTextOnFocus={suggested}
@@ -238,6 +241,7 @@ type EditorProps = {
 };
 
 function VoiceDock({ onText, close }: { onText: (text: string) => void; close: () => void }) {
+  const { t } = useLanguage();
   const { s, ink, line, surface } = useTheme();
   const [offset] = useState(() => new Animated.Value(0));
   const closeControl = useRef<ComponentRef<typeof Pressable>>(null);
@@ -279,11 +283,11 @@ function VoiceDock({ onText, close }: { onText: (text: string) => void; close: (
         }}
       >
         <View style={s.row}>
-          <Text style={[s.name, s.fill]}>Voice input</Text>
+          <Text style={[s.name, s.fill]}>{t('Voice input')}</Text>
           <Pressable
             ref={closeControl}
             accessibilityRole="button"
-            accessibilityLabel="Close dictation"
+            accessibilityLabel={t('Close dictation')}
             onPress={close}
             style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
           >
@@ -296,6 +300,8 @@ function VoiceDock({ onText, close }: { onText: (text: string) => void; close: (
   );
 }
 
+const indicText = /[\u0900-\u097f\u0c00-\u0cff]/;
+
 function parseTranscript(value: string, allowRoutine: boolean) {
   const { name, body: text } = allowRoutine ? routineTranscript(value) : { name: undefined, body: value };
   const named = text ? parseWorkout(text, exercises) : undefined;
@@ -303,6 +309,7 @@ function parseTranscript(value: string, allowRoutine: boolean) {
 }
 
 function RestCountdown({ until, edit }: { until: number; edit: () => void }) {
+  const { t } = useLanguage();
   const { s, mint, tint } = useTheme();
   const player = useAudioPlayer(require('../assets/rest-countdown.wav'));
   const [remaining, setRemaining] = useState(() => Math.ceil((until - Date.now()) / 1000));
@@ -338,7 +345,7 @@ function RestCountdown({ until, edit }: { until: number; edit: () => void }) {
       style={[s.row, setStyles.restRow, { backgroundColor: tint }]}
     >
       <Feather name="clock" size={16} color={mint} />
-      <Text style={[s.buttonText, s.fill, { color: mint }]}>Rest</Text>
+      <Text style={[s.buttonText, s.fill, { color: mint }]}>{t('Rest')}</Text>
       <Text style={[s.buttonText, { color: mint, fontVariant: ['tabular-nums'] }]}>{remaining}s</Text>
       <Feather name="edit-2" size={14} color={mint} />
     </Pressable>
@@ -361,6 +368,8 @@ function WorkoutClock({ start, end }: { start: number; end?: number }) {
 }
 
 function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onDraftChange, renderBody }: EditorProps) {
+  const tonicRequest = useTonicRequest();
+  const { t } = useLanguage();
   const { s, mint, muted, ink, inset } = useTheme();
   const workout = title === 'Workout';
   const [start] = useState(Date.now);
@@ -429,22 +438,29 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
     setInterpreting(false);
   }
 
-  async function interpret() {
+  async function interpret(translateOnly = false) {
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
     setInterpreting(true);
     setPrompt('');
     setProposal(undefined);
-    const current = Object.fromEntries(moves.map(move => [move, setRowsFor(move)]));
     try {
-      const result: unknown = await tonicRequest(
-        'workout-edits',
-        JSON.stringify(editContext(text, current, destination)),
-        'application/json',
-        controller.signal,
-      );
-      if (!controller.signal.aborted) setProposal(planEdits(current, result, text));
+      if (translateOnly) {
+        const { transcript } = await tonicRequest('translate', JSON.stringify({ text }), 'application/json', controller.signal);
+        if (typeof transcript !== 'string' || !transcript.trim())
+          throw new Error('Could not interpret this workout.');
+        if (!controller.signal.aborted) setText(transcript);
+      } else {
+        const current = Object.fromEntries(moves.map(move => [move, setRowsFor(move)]));
+        const result: unknown = await tonicRequest(
+          'workout-edits',
+          JSON.stringify(editContext(text, current, destination)),
+          'application/json',
+          controller.signal,
+        );
+        if (!controller.signal.aborted) setProposal(planEdits(current, result, text));
+      }
     } catch (error) {
       if (!controller.signal.aborted)
         setPrompt(error instanceof Error ? error.message : 'Could not interpret this workout.');
@@ -455,14 +471,15 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
       }
     }
   }
-  const transcript = parseTranscript(text, allowRoutine);
+  const needsTranslation = indicText.test(text);
+  const transcript = parseTranscript(needsTranslation ? '' : text, allowRoutine);
   const { named, unnamed } = transcript;
   function dictate(value: string, target?: string, confirmed = false) {
     invalidateReview();
     setText(value);
     setFilled('');
     setPrompt('');
-    const parsed = value === text ? transcript : parseTranscript(value, allowRoutine);
+    const parsed = value === text ? transcript : parseTranscript(indicText.test(value) ? '' : value, allowRoutine);
     const lift = target ?? destination;
     const result =
       parsed.named ?? (parsed.unnamed && lift ? { [lift]: parsed.unnamed } : undefined);
@@ -493,9 +510,10 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
     applyFill(next, names.length === 1 ? names[0] : undefined,
       Object.entries(result)
         .map(([move, sets]) => {
-          if (!sets.length) return `${move} selected`;
-          if (sets.length > 1) return `${move} · ${sets.length} sets`;
-          return `${move} · ${sets[0].position ? `set ${sets[0].position}` : '1 set'} updated`;
+          if (!sets.length) return `${t(move)} · ${t('Selected')}`;
+          if (sets.length > 1) return `${t(move)} · ${sets.length} ${t('sets')}`;
+          const position = sets[0].position;
+          return `${t(move)} · ${position ? `${t('set')} ${position}` : `1 ${t('set')}`} · ${t('Updated')}`;
         })
         .join(' / '),
     );
@@ -749,12 +767,20 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
               />
             )}
           </View>}
-          {title === 'Workout' && !!text.trim() && !filled && moves.length > 0 && (
+          {needsTranslation && !interpreting && (
             <>
-              <Text style={s.copy}>AI review sends this transcript and logged set values to Sarvam.</Text>
+              <Text style={s.copy}>{t('Translation sends this text to Sarvam. Check the numbers before filling sets.')}</Text>
+              <Button title="Translate for set entry" onPress={() => interpret(true)} />
+            </>
+          )}
+          {interpreting ? (
+            <Button title="Cancel AI review" onPress={() => request.current?.abort()} />
+          ) : title === 'Workout' && !!text.trim() && !filled && moves.length > 0 && (
+            <>
+              <Text style={s.copy}>{t('AI review sends this transcript and logged set values to Sarvam.')}</Text>
               {proposal?.rows ? (
                 <>
-                  <Text style={s.label}>AI PREVIEW · NOT APPLIED</Text>
+                  <Text style={s.label}>{t('AI PREVIEW · NOT APPLIED')}</Text>
                   {proposal.changes.map((change, i) => <Text key={i} style={s.copy}>{change}</Text>)}
                   <View style={s.wrap}>
                     <Button title="Apply edits" active onPress={() => {
@@ -763,22 +789,20 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
                     <Button title="Dismiss" onPress={() => setProposal(undefined)} />
                   </View>
                 </>
-              ) : interpreting ? (
-                <Button title="Cancel AI review" onPress={() => request.current?.abort()} />
               ) : (
-                <Button title="Review with AI" onPress={interpret} />
+                <Button title="Review with AI" onPress={() => interpret()} />
               )}
             </>
           )}
           {proposal?.question ? (
-            <Text accessibilityLiveRegion="polite" style={s.copy}>{proposal.question}</Text>
+            <Text accessibilityLiveRegion="polite" style={s.copy}>{t(proposal.question)}</Text>
           ) : proposal || interpreting ? null : !!prompt ? (
-            <Text accessibilityRole="alert" style={s.error}>{prompt}</Text>
+            <Text accessibilityRole="alert" style={s.error}>{t(prompt)}</Text>
           ) : !!filled ? (
             <Text style={[s.copy, { color: mint }]}>{filled}</Text>
           ) : unnamed && !destination ? (
             <>
-              <Text style={s.copy}>Which exercise are these sets for?</Text>
+              <Text style={s.copy}>{t('Which exercise are these sets for?')}</Text>
               <View style={s.wrap}>
                 {(moves.length ? moves : exercises).map((move) => (
                   <Button key={move} title={move} onPress={() => dictate(text, move)} />
@@ -787,6 +811,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
             </>
           ) : (
             !!text &&
+            !needsTranslation &&
             !named &&
             !unnamed && (
               <Text style={s.error}>
@@ -884,13 +909,13 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
           <View style={{ gap: 4 }}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Add exercises"
+              accessibilityLabel={t('Add exercises')}
               aria-expanded={!!selection}
               onPress={() => selection ? finishPicking() : setSelection(moves)}
               style={[s.button, s.row]}
             >
               <Feather name="plus" size={18} color={mint} />
-              <Text style={[s.buttonText, s.fill]}>Add exercises</Text>
+              <Text style={[s.buttonText, s.fill]}>{t('Add exercises')}</Text>
               {selection && <Text style={s.copy}>{selection.length} selected</Text>}
               <Feather name={selection ? 'chevron-up' : 'chevron-down'} size={18} color={ink} />
             </Pressable>
@@ -913,7 +938,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
                         onPress={() => setSelection(toggle(selection, move))}
                       >
                         <ExerciseThumbnail name={move} />
-                        <Text style={[s.copy, s.fill]}>{move}</Text>
+                        <Text style={[s.copy, s.fill]}>{t(move)}</Text>
                         <Feather
                           name={checked ? 'check-square' : 'square'}
                           color={checked ? mint : muted}
@@ -931,7 +956,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
       )}
       {allowRoutine && !running && (
         <>
-          <Text style={s.copy}>Save exercises and sets as a reusable plan without logging a workout.</Text>
+          <Text style={s.copy}>{t('Save exercises and sets as a reusable plan without logging a workout.')}</Text>
           {creating && !!(error || saveError) && (
             <Text accessibilityRole="alert" style={s.error}>{error || saveError}</Text>
           )}
@@ -947,10 +972,10 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
         <>
           <View style={s.row}>
             <Text style={[s.copy, s.fill]}>
-              AI recap · Send metrics and exercise notes to Sarvam after saving
+              {t('AI recap · Send metrics and exercise notes to Sarvam after saving')}
             </Text>
             <Switch
-              accessibilityLabel="AI recap"
+              accessibilityLabel={t('AI RECAP')}
               value={running ? runRecap : summarize}
               onValueChange={running ? setRunRecap : setSummarize}
             />
@@ -1016,7 +1041,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
                 onPress={() => setRestEntry(String(restSeconds))}
                 style={[s.row, { minHeight: 44 }]}
               >
-                <Text style={s.copy}>Rest · {restSeconds}s</Text>
+                <Text style={s.copy}>{t('Rest')} · {restSeconds}s</Text>
                 <Feather name="edit-2" size={14} color={muted} />
               </Pressable>
             )}
@@ -1069,6 +1094,8 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
 }
 
 function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
+  const { language, t } = useLanguage();
+  const tonicRequest = useTonicRequest();
   const { s, mint, muted, ink, line, tint, inset, onMint } = useTheme();
   const { p } = usePreview();
   const [text, setText] = useState('');
@@ -1120,9 +1147,9 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
       <View style={{ gap: 10 }}>
         <View style={s.row}>
           <Feather name="volume-2" size={17} color={mint} />
-          <Text style={[s.copy, s.fill]}>Spoken replies</Text>
+          <Text style={[s.copy, s.fill]}>{t('Spoken replies')} · {languages[language]}</Text>
           <Switch
-            accessibilityLabel="Spoken replies"
+            accessibilityLabel={t('Spoken replies')}
             disabled={busy}
             value={speak}
             trackColor={{ true: mint, false: line }}
@@ -1139,7 +1166,7 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
               <Pressable
                 key={question}
                 accessibilityRole="button"
-                onPress={() => setText(question)}
+                onPress={() => setText(t(question))}
                 style={({ pressed }) => ({
                   borderWidth: 1,
                   borderColor: line,
@@ -1150,7 +1177,7 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
                   backgroundColor: pressed ? tint : undefined,
                 })}
               >
-                <Text style={{ color: mint, fontSize: 13 }}>{question}</Text>
+                <Text style={{ color: mint, fontSize: 13 }}>{t(question)}</Text>
               </Pressable>
             ))}
           </View>
@@ -1176,10 +1203,10 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
                 <Text style={s.copy}>{msg.text}</Text>
               </View>
             ))}
-            {busy && <Text style={s.copy}>Thinking…</Text>}
+            {busy && <Text style={s.copy}>{t('Thinking…')}</Text>}
           </ScrollView>
         )}
-        {!!error && <Text style={s.error}>{error}</Text>}
+        {!!error && <Text style={s.error}>{t(error)}</Text>}
         {busy ? (
           <Text style={s.copy}>{text}</Text>
         ) : (
@@ -1189,10 +1216,10 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
             onQuestionStart={() => setSpokenReply('')}
           >
             <TextInput
-              accessibilityLabel="Ask Tonic"
+              accessibilityLabel={t('Ask Tonic')}
               value={text}
               onChangeText={setText}
-              placeholder="Ask Tonic…"
+              placeholder={t('Ask Tonic…')}
               placeholderTextColor={muted}
               returnKeyType="send"
               onSubmitEditing={() => {
@@ -1202,7 +1229,7 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
             />
             {!!text.trim() && (
               <Pressable
-                accessibilityLabel="Send to coach"
+                accessibilityLabel={t('Send to coach')}
                 accessibilityRole="button"
                 onPress={send}
                 style={{
@@ -1216,7 +1243,7 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
           </Microphone>
         )}
         <Text style={{ fontSize: 12, lineHeight: 18, color: muted }}>
-          Sends chat, goals, split and exercises to Sarvam.
+          {t('Sends chat, goals, split and exercises to Sarvam.')}
         </Text>
       </View>
     );
@@ -1253,6 +1280,7 @@ export function Sheet({
   session?: Session;
   close: () => void;
 }) {
+  const { t } = useLanguage();
   const { s, mint, ink, surface, onMint, scrim } = useTheme();
   const { open, saving, p } = usePreview();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -1309,7 +1337,7 @@ export function Sheet({
         ]}
       >
         {['Inbox', 'Edit routine', 'Edit records'].includes(title) && (
-          <Text style={s.label}>PREVIEW · NOT SAVED</Text>
+          <Text style={s.label}>{t('PREVIEW · NOT SAVED')}</Text>
         )}
         {content}
         {['Edit routine', 'Edit records'].includes(title) && (
@@ -1320,7 +1348,7 @@ export function Sheet({
   }
   const confirmation = workout && confirmClose && (
     <View style={{ backgroundColor: surface, borderRadius: 16, padding: 20, gap: 16, width: '100%', maxWidth: 340 }}>
-      <Text accessibilityRole="alert" style={s.name}>Discard workout?</Text>
+      <Text accessibilityRole="alert" style={s.name}>{t('Discard workout?')}</Text>
       <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'flex-end' }]}>
         <Button title="Go back" active onPress={() => setConfirmClose(false)} />
         <Button title="Discard" onPress={closeSheet} />
@@ -1354,11 +1382,11 @@ export function Sheet({
       >
         {!workout && <View style={[s.row, { paddingHorizontal: 16, paddingTop: 16 }]}>
           <Text accessibilityRole="header" style={[s.title, s.fill]}>
-            {title}
+            {t(title)}
           </Text>
           <Pressable
             ref={closeControl}
-            accessibilityLabel="Close"
+            accessibilityLabel={t('Close')}
             accessibilityRole="button"
             onPress={requestClose}
             style={{ padding: 10 }}
@@ -1369,7 +1397,7 @@ export function Sheet({
         {!workout && confirmClose && (
           <View style={{ padding: 16, gap: 8 }}>
             <Text accessibilityRole="alert" style={s.copy}>
-              Close and discard what you entered?
+              {t('Close and discard what you entered?')}
             </Text>
             <View style={[s.row, { flexWrap: 'wrap' }]}>
               <Button title="Keep editing" active onPress={() => setConfirmClose(false)} />
@@ -1400,7 +1428,7 @@ export function Sheet({
           ) : title === 'Start workout' ? (
             <>
               {routinesFor(p).map((r, i) => (
-                <Button key={r.name} title={r.name} onPress={() => open('Workout', i)} />
+                <Button key={r.name} title={r.name} translateTitle={!p.templates?.[r.name]} onPress={() => open('Workout', i)} />
               ))}
               <Button active title="+ Create routine" onPress={() => open('Create routine')} />
             </>
@@ -1410,7 +1438,7 @@ export function Sheet({
           <Pressable
             ref={micControl}
             accessibilityRole="button"
-            accessibilityLabel="Record workout"
+            accessibilityLabel={t('Record workout')}
             onPress={() => {
               setHelp('dictate');
               scroll.current?.scrollTo({ y: 0, animated: false });
@@ -1450,7 +1478,7 @@ export function Sheet({
   return (
     <dialog
       ref={dialog}
-      aria-label={title}
+      aria-label={t(title)}
       onCancel={(event) => {
         event.preventDefault();
         requestClose();
@@ -1476,7 +1504,7 @@ export function Sheet({
       {confirmation && (
         <dialog
           ref={discardDialog}
-          aria-label="Discard workout?"
+          aria-label={t('Discard workout?')}
           style={{ width: 'min(340px, 90%)', padding: 0, border: 0, borderRadius: 16 }}
         >
           {confirmation}

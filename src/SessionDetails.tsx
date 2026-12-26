@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useLanguage } from './Language';
 import { Feather } from '@expo/vector-icons';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
@@ -8,15 +9,16 @@ import { setLabel } from './sets';
 import { Button, useTheme } from './ui';
 
 export function SessionList({ recent = false }: { recent?: boolean }) {
+  const { t } = useLanguage();
   const { s, mint } = useTheme();
   const { saved, showSession } = usePreview();
   const sessions = useMemo(() => savedSessions(saved), [saved]);
   const [limit, setLimit] = useState(recent ? 3 : 10);
   return (
     <>
-      <Text style={s.label}>{recent ? 'RECENT SESSIONS' : 'PAST SESSIONS'}</Text>
+      <Text style={s.label}>{t(recent ? 'RECENT SESSIONS' : 'PAST SESSIONS')}</Text>
       <View style={s.card}>
-        {!sessions.length && <Text style={s.copy}>Saved workouts and runs appear here.</Text>}
+        {!sessions.length && <Text style={s.copy}>{t('Saved workouts and runs appear here.')}</Text>}
         {sessions.slice(0, limit).map((session) => (
           <Pressable
             key={session.id}
@@ -44,6 +46,7 @@ export function SessionList({ recent = false }: { recent?: boolean }) {
 }
 
 function Recap({ session, onRetry }: { session: Session; onRetry: () => void }) {
+  const { t } = useLanguage();
   const { s } = useTheme();
   const { summaries } = usePreview();
   const key = recapKey(session);
@@ -63,10 +66,10 @@ function Recap({ session, onRetry }: { session: Session; onRetry: () => void }) 
         {recap}
       </Text>
     );
-  if (live && !live.error) return <Text style={s.copy}>Summarizing…</Text>;
+  if (live && !live.error) return <Text style={s.copy}>{t('Summarizing…')}</Text>;
   if (readError)
     return <Text style={s.error}>Could not read the saved recap. Reopen to retry.</Text>;
-  if (!live && cached === undefined) return <Text style={s.copy}>Loading…</Text>;
+  if (!live && cached === undefined) return <Text style={s.copy}>{t('Loading…')}</Text>;
   return (
     <>
       {!!live?.error && (
@@ -80,6 +83,7 @@ function Recap({ session, onRetry }: { session: Session; onRetry: () => void }) 
 }
 
 export function SessionDetails({ session }: { session: Session }) {
+  const { t } = useLanguage();
   const { s, mint } = useTheme();
   const { summarize } = usePreview();
   const recapPanel = useRef<ComponentRef<typeof View>>(null);
@@ -98,7 +102,7 @@ export function SessionDetails({ session }: { session: Session }) {
         </Text>
       )}
       <View ref={recapPanel} tabIndex={-1} aria-live="polite" style={s.card}>
-        <Text style={s.label}>AI RECAP</Text>
+        <Text style={s.label}>{t('AI RECAP')}</Text>
         <Recap
           session={session}
           onRetry={() => {

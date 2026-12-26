@@ -261,6 +261,13 @@ test('progress counts distinct training days, volume, custom moves and Monday bo
   assert.equal(stats.unassigned, 1);
 });
 
+test('translated dictation preserves a weight-first set group without accepting unknown load units', () => {
+  assert.deepEqual(parseWorkout('Bench press, 25 kg weight, 3 sets of 10 reps.', ['Bench']), {
+    Bench: Array.from({ length: 3 }, () => ({ kg: '25', reps: '10' })),
+  });
+  assert.equal(parseWorkout('Bench press, 25 lb weight, 3 sets of 10 reps.', ['Bench']), undefined);
+});
+
 test('dictation keeps rep order and expands a repeated rep count', () => {
   assert.deepEqual(
     parseSets('I did 3 sets 10, 9, 12 with 25 kg.'),

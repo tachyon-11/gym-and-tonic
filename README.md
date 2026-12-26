@@ -344,9 +344,19 @@ The proxy uses `saaras:v4` in translate mode for English transcripts and
 `sarvam-105b-conversations` for chat, plan suggestions and weekly targets.
 Ask coach → Speak to Tonic transcribes a question; Send to coach includes
 recent conversation, goal tags, split and active exercises. Coach questions
-use Saaras transcription to preserve Hindi. With spoken replies on, the reply
-text goes to `bulbul:v4-flash` for Hindi or English playback, falling back to
-device speech if unavailable. Recordings are limited to 25 seconds and only
+use Saaras transcription to preserve the spoken language. Profile → Language
+sets English, Hindi, Kannada, Telugu or Marathi for this device. App navigation
+and common controls use bundled translations; untranslated copy falls back to
+English. Existing session names, notes and saved AI replies are not rewritten.
+The local proxy uses `mayura:v1` to localize new AI replies and to translate
+typed workout instructions when you choose Translate for set entry. Review
+the resulting transcript and draft before saving; speech logging still uses
+Saaras directly. Spoken Coach replies use `bulbul:v4-flash` with the selected
+locale, falling back to device speech if unavailable. The hosted Android backend
+must honor the validated `X-Tonic-Language` locale on `/api/tonic/*` and the
+separate `/api/voice` logger, and implement `POST /api/tonic/translate`
+(`{"text":"..."}` → `{"transcript":"..."}`) before offering AI language parity.
+Its source is not in this repository. Recordings are limited to 25 seconds and only
 sent when you choose Use recording. Routines → Split & training preferences → Suggest tags & plan (web)
 sends fitness fields and feedback for reviewable suggestions without contact
 fields or photos.

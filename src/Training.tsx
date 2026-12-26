@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { best, lifts, tags, type Profile } from './session';
 import { setLabel, validSet } from './sets';
-import { tonicRequest } from './Tonic';
+import { useTonicRequest } from './Tonic';
 import { Button, Choices, Field, useTheme, toggle } from './ui';
 
 type Props = { p: Profile; update: (patch: Partial<Profile>) => void };
 
 export function Training({ p, update }: Props) {
+  const tonicRequest = useTonicRequest();
   const { s } = useTheme();
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);

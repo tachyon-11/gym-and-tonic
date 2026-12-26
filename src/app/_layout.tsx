@@ -19,7 +19,8 @@ import { sample, type Profile } from '../session';
 import { PreviewContext, routinesFor, type Panel, type SessionDraft } from '../preview';
 import { Sheet } from '../Sheet';
 import { recapKey, savedSessions, shortSummary, summaryInput, type Session } from '../history';
-import { tonicRequest } from '../Tonic';
+import { useTonicRequest } from '../Tonic';
+import { LanguageProvider, useLanguage } from '../Language';
 import { Button, ThemeContext, darkTheme, lightTheme } from '../ui';
 import { workoutTemplate } from '../sets';
 import { useFonts } from 'expo-font';
@@ -42,13 +43,17 @@ export default function Layout() {
   if (failure) throw failure;
   if (!loaded) return null;
   return (
-    <AccountGate>
-      {(account) => <App key={account?.uid ?? 'preview'} account={account} />}
-    </AccountGate>
+    <LanguageProvider>
+      <AccountGate>
+        {(account) => <App key={account?.uid ?? 'preview'} account={account} />}
+      </AccountGate>
+    </LanguageProvider>
   );
 }
 
 function App({ account }: { account?: Account }) {
+  const { t } = useLanguage();
+  const tonicRequest = useTonicRequest();
   const { width } = useWindowDimensions();
   const storageKey = account ? `gym-tonic.owner.v1.${account.uid}` : 'gym-tonic.profile.v1';
   const path = usePathname();
@@ -298,7 +303,7 @@ function App({ account }: { account?: Account }) {
                 <View style={s.fill} />
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Profile"
+                  accessibilityLabel={t('Profile')}
                   style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
                   onPress={() => router.navigate('/profile')}
                 >
@@ -322,7 +327,7 @@ function App({ account }: { account?: Account }) {
                 !p.setupDone &&
                 !p.history.length) ? (
                 <View style={[s.fill, { padding: 20 }]}>
-                  <Text style={s.copy}>{status === 'failed' ? '' : 'Loading…'}</Text>
+                  <Text style={s.copy}>{status === 'failed' ? '' : t('Loading…')}</Text>
                 </View>
               ) : (
                 <ScrollView
@@ -349,12 +354,12 @@ function App({ account }: { account?: Account }) {
                   style={{ paddingHorizontal: 20, paddingVertical: 10 }}
                   onPress={() => setRefresh((n) => n + 1)}
                 >
-                  <Text style={s.copy}>Sync paused · Tap to retry</Text>
+                  <Text style={s.copy}>{t('Sync paused · Tap to retry')}</Text>
                 </Pressable>
               )}
               {!!error && (
                 <Text accessibilityRole="alert" style={[s.error, { padding: 10 }]}>
-                  {error}
+                  {t(error)}
                 </Text>
               )}
               {account &&
@@ -385,18 +390,18 @@ function App({ account }: { account?: Account }) {
                 {!!notice && lastSaved && (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="View session"
+                    accessibilityLabel={t('View session')}
                     onPress={() => showSession(lastSaved)}
                     style={[s.row, { padding: 12, minHeight: 48 }]}
                   >
-                    <Text style={[s.copy, s.fill]}>{notice}</Text>
-                    <Text style={[s.buttonText, { color: mint }]}>View session</Text>
+                    <Text style={[s.copy, s.fill]}>{t(notice)}</Text>
+                    <Text style={[s.buttonText, { color: mint }]}>{t('View session')}</Text>
                   </Pressable>
                 )}
               </View>
               {dirty ? (
                 <View style={{ padding: 12, gap: 8 }}>
-                  {pendingSession && <Text style={s.copy}>Run not saved yet.</Text>}
+                  {pendingSession && <Text style={s.copy}>{t('Run not saved yet.')}</Text>}
                   <View style={s.row}>
                     <Button
                       disabled={status === 'saving'}
@@ -448,7 +453,7 @@ function App({ account }: { account?: Account }) {
                       <Pressable
                         key={title}
                         accessibilityRole="tab"
-                        accessibilityLabel={title}
+                        accessibilityLabel={t(title)}
                         aria-selected={selected}
                         style={({ pressed }) => [
                           s.fill,
@@ -464,7 +469,7 @@ function App({ account }: { account?: Account }) {
                         }}>
                           <Feather name={icon} size={20} color={color} />
                         </View>
-                        <Text style={{ fontSize: 12, lineHeight: 16, color, fontWeight: selected ? '700' : '600' }}>{title}</Text>
+                        <Text style={{ fontSize: 12, lineHeight: 18, color, textAlign: 'center', fontWeight: selected ? '700' : '600' }}>{t(title)}</Text>
                       </Pressable>
                     );
                   })}
@@ -473,7 +478,7 @@ function App({ account }: { account?: Account }) {
               {path === '/' && !pendingSession && (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Ask coach"
+                  accessibilityLabel={t('Ask coach')}
                   onPress={() => open('Ask coach')}
                   style={({ pressed }) => [
                     s.row,
@@ -491,7 +496,7 @@ function App({ account }: { account?: Account }) {
                   ]}
                 >
                   <Feather name="message-circle" size={18} color={mint} />
-                  <Text style={[s.buttonText, { color: mint }]}>Ask coach</Text>
+                  <Text style={[s.buttonText, { color: mint }]}>{t('Ask coach')}</Text>
                 </Pressable>
               )}
             </View>

@@ -186,7 +186,7 @@ export function parseSets(transcript: string): SetRow[] | undefined {
   ) {
     return [{ position, kg: '', reps: '', note }];
   }
-  const weights = [...text.matchAll(/(\d+(?:\.\d+)?)\s*(?:kgs?|kilos?|kilograms?)\b/g)];
+  const weights = [...text.matchAll(/(\d+(?:\.\d+)?)\s*(?:kgs?|kilos?|kilograms?)\b(?:\s+weight\b)?/g)];
   if (weights.length > 1 || /[-−]\s*\d|\d\s*[/–]\s*\d/.test(text)) return;
   if (!weights.length && !/\b\d+\s+sets?\s+of\s+\d+\b/.test(text) &&
       (!(position || note) || !/\b(reps?|repetitions?)\b/.test(text))) return;

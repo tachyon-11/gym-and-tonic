@@ -5,15 +5,17 @@ import { usePreview } from '../preview';
 import { Button, useTheme } from '../ui';
 
 import { SessionList } from '../SessionDetails';
+import { useLanguage } from '../Language';
 
 export default function Home() {
+  const { t } = useLanguage();
   const { s, mint } = useTheme();
   const { open, saved } = usePreview();
   const showExample = !saved.runs?.length && !saved.history.some(({ date }) => date !== 'Demo');
   return (
     <>
       <Text accessibilityRole="header" style={s.title}>
-        Home
+        {t('Home')}
       </Text>
       <View style={s.wrap}>
         {(
@@ -33,12 +35,11 @@ export default function Home() {
         <View style={s.card}>
           <View style={s.row}>
             <Feather name="zap" size={18} color={mint} />
-            <Text style={[s.label, { color: mint }]}>EXAMPLE TONIC INSIGHT</Text>
+            <Text style={[s.label, { color: mint }]}>{t('EXAMPLE TONIC INSIGHT')}</Text>
           </View>
-          <Text style={s.name}>Three sessions, one new best</Text>
+          <Text style={s.name}>{t('Three sessions, one new best')}</Text>
           <Text style={s.copy}>
-            In this example, a runner trained every other day and ran a 5K 42 seconds faster than
-            the previous week.
+            {t('In this example, a runner trained every other day and ran a 5K 42 seconds faster than the previous week.')}
           </Text>
         </View>
       )}
