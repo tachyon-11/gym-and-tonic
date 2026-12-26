@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
-import { circleZones, fitsZone, freshFix, intents, nearbyMode, publicCard, zone } from './src/LiveGymSession.ts';
+import { circleProfileLimits, circleZones, fitsZone, freshFix, intents, nearbyMode, publicCard, zone } from './src/LiveGymSession.ts';
 import { distanceMetres, nearbyRadius } from './src/circleVenues.ts';
 
 class Unavailable extends Error {}
@@ -40,11 +40,30 @@ export async function social(db, id, action, body, time = Date.now, allowNearby 
     await visit.delete();
     return {};
   }
+  if (action === 'circleprofile') {
+    const ref = db.collection('circleProfiles').doc(id);
+    requireState(!Array.isArray(body));
+    const keys = Object.keys(body);
+    if (!keys.length) return (await ref.get()).data() ?? { bio: '', tags: [] };
+    requireState(keys.length === 2 && keys.includes('bio') && keys.includes('tags') &&
+      typeof body.bio === 'string' && body.bio.length <= circleProfileLimits.bio &&
+      Array.isArray(body.tags) && body.tags.length <= circleProfileLimits.tags &&
+      body.tags.every((tag) => typeof tag === 'string' && tag.length <= circleProfileLimits.tag));
+    const details = { bio: body.bio.trim(), tags: [...new Set(body.tags.map((tag) => tag.trim()).filter(Boolean))] };
+    if (details.bio || details.tags.length) await ref.set(details);
+    else await ref.delete();
+    return details;
+  }
   if (action === 'partners') {
     const list = await links.where('ids', 'array-contains', id).get();
-    return {
-      partners: list.docs.flatMap((doc) => doc.data().people?.filter((p) => p.id !== id) ?? []),
-    };
+    const partners = list.docs.flatMap((doc) => doc.data().people?.filter((p) => p.id !== id) ?? []);
+    if (!partners.length) return { partners };
+    const profiles = await db.getAll(...partners.map((p) => db.collection('circleProfiles').doc(p.id)));
+    const details = new Map(profiles.map((doc) => [doc.id, doc.data()]));
+    return { partners: partners.map((p) => {
+      const circleProfile = details.get(p.id);
+      return circleProfile ? { ...p, bio: circleProfile.bio, tags: circleProfile.tags } : p;
+    }) };
   }
   if (action === 'observe' || action === 'status') {
     const anywhere = body.gym === nearbyMode;

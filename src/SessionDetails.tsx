@@ -15,33 +15,33 @@ export function SessionList({ recent = false }: { recent?: boolean }) {
   const sessions = useMemo(() => savedSessions(saved), [saved]);
   const [limit, setLimit] = useState(recent ? 3 : 10);
   return (
-    <>
-      <Text style={s.label}>{t(recent ? 'RECENT SESSIONS' : 'PAST SESSIONS')}</Text>
-      <View style={s.card}>
-        {!sessions.length && <Text style={s.copy}>{t('Saved workouts and runs appear here.')}</Text>}
-        {sessions.slice(0, limit).map((session) => (
-          <Pressable
-            key={session.id}
-            accessibilityRole="button"
-            style={[s.row, { minHeight: 52 }]}
-            onPress={() => showSession(session)}
-          >
-            <Feather name={session.run ? 'wind' : 'activity'} color={mint} size={19} />
-            <View style={s.fill}>
-              <Text style={s.name}>{session.name}</Text>
-              <Text style={s.copy}>
-                {[sessionTime(session), session.place].filter(Boolean).join(' · ')}
-              </Text>
-              <Text style={s.copy}>{metrics(session)}</Text>
-            </View>
-            <Feather name="chevron-right" size={18} color={mint} />
-          </Pressable>
-        ))}
-        {sessions.length > limit && (
-          <Button title="Show more sessions" onPress={() => setLimit(limit + 10)} />
-        )}
-      </View>
-    </>
+    <View style={[s.card, { gap: 8 }]}>
+      <Text accessibilityRole="header" aria-level={2} style={s.label}>
+        {t(recent ? 'RECENT SESSIONS' : 'PAST SESSIONS')}
+      </Text>
+      {!sessions.length && <Text style={s.copy}>{t('Saved workouts and runs appear here.')}</Text>}
+      {sessions.slice(0, limit).map((session) => (
+        <Pressable
+          key={session.id}
+          accessibilityRole="button"
+          style={[s.row, { minHeight: 52 }]}
+          onPress={() => showSession(session)}
+        >
+          <Feather name={session.run ? 'wind' : 'activity'} color={mint} size={19} />
+          <View style={s.fill}>
+            <Text style={s.name}>{session.name}</Text>
+            <Text style={s.copy}>
+              {[sessionTime(session), session.place].filter(Boolean).join(' · ')}
+            </Text>
+            <Text style={s.copy}>{metrics(session)}</Text>
+          </View>
+          <Feather name="chevron-right" size={18} color={mint} />
+        </Pressable>
+      ))}
+      {sessions.length > limit && (
+        <Button title="Show more sessions" onPress={() => setLimit(limit + 10)} />
+      )}
+    </View>
   );
 }
 

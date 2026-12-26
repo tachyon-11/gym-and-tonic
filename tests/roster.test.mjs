@@ -60,5 +60,15 @@ test('Solo masks invitations and preserves selections when toggled off', () => {
   assert.equal(filterRoster(people, 'Everyone').length, 1);
   assert.equal(filterRoster(people, 'Alternates').length, 0);
   assert.deepEqual(toggleIntent(solo, 'Solo'), open);
-  assert.deepEqual(toggleIntent(['Partner'], 'Partner'), ['Solo']);
+  assert.deepEqual(toggleIntent(['Partner'], 'Partner'), []);
+});
+
+test('unset availability and explicit At the gym share a group without appearing in intent filters', () => {
+  const people = [
+    { ...demoPeople[0], modes: [] },
+    { ...demoPeople[1], modes: ['At the gym'] },
+  ];
+  assert.deepEqual(availabilityGroups(people), [['At the gym', people]]);
+  assert.deepEqual(filterRoster(people, 'Everyone'), people);
+  assert.deepEqual(filterRoster(people, 'Spotters'), []);
 });

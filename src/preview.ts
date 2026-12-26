@@ -75,6 +75,7 @@ type Preview = {
   saveRoutine: (name: string, plan: NonNullable<Profile['templates']>[string]) => Promise<boolean>;
   saving: boolean;
   saveError: string;
+  showTrainActions: boolean;
   open: (panel: Panel, routine?: number) => void;
 };
 export const PreviewContext = createContext<Preview | null>(null);

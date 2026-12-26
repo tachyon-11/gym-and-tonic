@@ -30,7 +30,8 @@ if (
 )
   throw new Error('Invalid Circle gym configuration.');
 export const circleZones = [zone, ...pilotVenues.filter((item) => item.id !== zone.id)];
-export const intents = ['Solo', 'Alternate', 'Spotting', 'Need a spot', 'Partner'];
+export const defaultIntent = 'At the gym';
+export const intents = [defaultIntent, 'Solo', 'Alternate', 'Spotting', 'Need a spot', 'Partner'];
 export type Member = {
   id: string;
   name: string;
@@ -55,7 +56,9 @@ type Visit = {
   expires: number;
   members: Member[];
 };
-export type Partner = Pick<Member, 'id' | 'name' | 'photo'>;
+export type CircleProfile = { bio: string; tags: string[] };
+export const circleProfileLimits = { bio: 160, tag: 24, tags: 2 };
+export type Partner = Pick<Member, 'id' | 'name' | 'photo'> & Partial<CircleProfile>;
 export type Pairing = {
   code: string;
   expires: number;
@@ -65,6 +68,7 @@ export type Pairing = {
 };
 type Replies = {
   partners: { partners: Partner[] };
+  circleprofile: CircleProfile;
   invite: Pairing;
   scan: Pairing;
   poll: Pairing;
@@ -81,7 +85,7 @@ type Replies = {
 };
 export type Fix = { lat: number; lon: number; at: number; accuracy: number };
 export type Snapshot = { visit?: Visit; visible: boolean; intent: string; saving: boolean };
-export const initial: Snapshot = { visible: false, intent: 'Solo', saving: false };
+export const initial: Snapshot = { visible: false, intent: defaultIntent, saving: false };
 
 export function publicCard(p: Profile) {
   const name = p.name.trim().split(/\s+/)[0];

@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ComponentProps } from 'react';
 import { Feather } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { useLanguage } from './Language';
 
 function makeTheme(dark: boolean) {
@@ -84,22 +84,26 @@ export function Button({
   title,
   accessibilityLabel = title,
   icon,
+  iconOnly = false,
   onPress,
   active = false,
   outlined = false,
   selected,
   disabled = false,
   translateTitle = true,
+  style,
 }: {
   title: string;
   accessibilityLabel?: string;
   icon?: ComponentProps<typeof Feather>['name'];
+  iconOnly?: boolean;
   onPress: () => void;
   active?: boolean;
   outlined?: boolean;
   selected?: boolean;
   disabled?: boolean;
   translateTitle?: boolean;
+  style?: StyleProp<ViewStyle>;
 }) {
   const { s, mint, onMint, tint, inset, muted } = useTheme();
   const { t } = useLanguage();
@@ -119,7 +123,9 @@ export function Button({
       onHoverOut={() => setHovered(false)}
       style={({ pressed }) => [
         s.button,
+        style,
         icon && { flexDirection: 'row', gap: 8, minHeight: 48 },
+        iconOnly && { minWidth: 48 },
         { borderWidth: 1, borderColor: (selected || outlined) && !disabled ? mint : 'transparent' },
         (selected || (hovered && !active)) && { backgroundColor: tint },
         active && { backgroundColor: mint },
@@ -129,9 +135,11 @@ export function Button({
       ]}
     >
       {icon && <Feather name={icon} size={18} color={foreground ?? mint} />}
-      <Text style={[s.buttonText, { flexShrink: 1, textAlign: 'center' }, foreground && { color: foreground }]}>
-        {translateTitle ? t(title) : title}
-      </Text>
+      {!iconOnly && (
+        <Text style={[s.buttonText, { flexShrink: 1, textAlign: 'center' }, foreground && { color: foreground }]}>
+          {translateTitle ? t(title) : title}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -161,19 +169,22 @@ export function Choices({
   items,
   selected,
   pick,
+  compact = false,
 }: {
   items: readonly string[];
   selected: string[];
   pick: (item: string) => void;
+  compact?: boolean;
 }) {
-  const { s } = useTheme();
+  const { s, inset } = useTheme();
   return (
-    <View style={s.wrap}>
+    <View style={[s.wrap, compact && { gap: 4 }]}>
       {items.map((item) => (
         <Button
           key={item}
           title={item}
           selected={selected.includes(item)}
+          style={compact ? { minWidth: 44, minHeight: 44, paddingHorizontal: 8, backgroundColor: inset } : undefined}
           onPress={() => pick(item)}
         />
       ))}

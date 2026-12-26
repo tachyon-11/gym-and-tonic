@@ -29,6 +29,11 @@ export function classify(text: string) {
 }
 
 export const lifts = ['Bench', 'Squat', 'Deadlift'];
+const recordNames = new Map([
+  ['Bench', /^(?:flat )?(?:barbell )?bench(?: press)?$/i],
+  ['Squat', /^(?:barbell )?(?:back )?squat$/i],
+  ['Deadlift', /^(?:(?:barbell|conventional) )*deadlift$/i],
+]);
 export const gyms = [
   { name: 'Indiranagar', lat: 12.9784, lon: 77.6408 },
   { name: 'Koramangala', lat: 12.9352, lon: 77.6245 },
@@ -116,7 +121,12 @@ export const sample: Profile = {
   history: lifts.map((lift, i) => ({ lift, kg: [60, 85, 110][i], reps: 1, date: 'Demo' })),
 };
 export function best(history: Entry[], lift: string) {
-  return Math.max(0, ...history.filter((e) => e.lift === lift).map((e) => e.kg ?? 0));
+  const equivalent = recordNames.get(lift);
+  return history.reduce((max, entry) => {
+    if (entry.kg === null || !Number.isFinite(entry.kg) || entry.kg <= max) return max;
+    const name = entry.lift.trim().replace(/\s+/g, ' ').replace(/ · barbell · total$/i, '');
+    return entry.lift === lift || equivalent?.test(name) ? entry.kg : max;
+  }, 0);
 }
 export const demoMembers = [
   {

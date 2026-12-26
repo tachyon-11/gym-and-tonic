@@ -73,6 +73,19 @@ test('running uses effort, speed history and goal preferences without double-cou
   assert.ok(running(['Lean down'], 5, 4).total < lean.total);
 });
 
+test('Cardio focus adds 15% to runs but not lifts, and yields to specific priorities', () => {
+  const p = { ...profile, runs: [{ km: 4, minutes: 20, effort: 6, date: date(0) }] };
+  const cardio = { ...p, focus: ['Cardio'] };
+  assert.equal(score([lift(25)], p).current.total, 25);
+  assert.equal(score([lift(25)], cardio).current.total, 28);
+  assert.equal(score([lift(25)], { ...cardio, runs: [] }).current.total, 5);
+  const goal = 'Improve bench';
+  assert.equal(
+    score([lift(25)], { ...cardio, goal }).current.total,
+    score([lift(25)], { ...p, goal }).current.total,
+  );
+});
+
 test('demo records and future entries do not count, and personal notes are excluded from AI inputs', () => {
   const p = {
     ...sample,

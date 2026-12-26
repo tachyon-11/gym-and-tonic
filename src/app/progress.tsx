@@ -394,32 +394,34 @@ export default function ProgressScreen() {
         </View>
         <ScrollView
           horizontal
-          contentContainerStyle={[s.row, { flexGrow: 1, alignItems: 'flex-end', gap: 5 }]}
+          contentContainerStyle={{ flexDirection: 'column', flexGrow: 1, gap: 8 }}
         >
-          {buckets.map(({ days }, i) => (
-            <View
-              key={i}
-              accessible
-              accessibilityLabel={`${weekLabel(i)}, ${days.size} days`}
-              style={[s.fill, { minWidth: 14, alignItems: 'center', gap: 5 }]}
-            >
-              <Text style={s.copy}>{days.size}</Text>
+          <View style={[s.row, { alignItems: 'flex-end', gap: 4 }]}>
+            {buckets.map(({ days }, i) => (
               <View
-                style={{
-                  width: '75%',
-                  height: Math.max(3, days.size * 15),
-                  borderRadius: 5,
-                  backgroundColor: mint,
-                  opacity: i === weeks - 1 ? 1 : 0.6,
-                }}
-              />
-            </View>
-          ))}
+                key={i}
+                accessible
+                accessibilityLabel={`${weekLabel(i)}, ${days.size} days`}
+                style={[s.fill, { minWidth: 16, alignItems: 'center', gap: 4 }]}
+              >
+                <Text style={s.copy}>{days.size}</Text>
+                <View
+                  style={{
+                    width: '75%',
+                    height: Math.max(3, days.size * 15),
+                    borderRadius: 4,
+                    backgroundColor: mint,
+                    opacity: i === weeks - 1 ? 1 : 0.6,
+                  }}
+                />
+              </View>
+            ))}
+          </View>
+          <View style={s.row}>
+            <Text style={[s.copy, s.fill]}>{first}</Text>
+            {first !== last && <Text style={s.copy}>{last}</Text>}
+          </View>
         </ScrollView>
-        <View style={s.row}>
-          <Text style={[s.copy, s.fill]}>{first}</Text>
-          {first !== last && <Text style={s.copy}>{last}</Text>}
-        </View>
         <Text style={s.label}>
           {weekLabel(weeks - 1).toUpperCase()} · {buckets[weeks - 1].days.size}
           {p.days.length ? ` / ${p.days.length}` : ''} DAYS

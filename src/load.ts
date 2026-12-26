@@ -52,6 +52,8 @@ export function tonicLoad(p: Profile, now = new Date()) {
   const emphasis = new Set(p.goals.map((tag) => goals[tag]?.emphasis).filter(Boolean));
   const liftFactor = emphasis.size === 1 && emphasis.has('lift') ? 1.2 : 1;
   const runFactor = emphasis.size === 1 && emphasis.has('run') ? 1.2 : 1;
+  const focus = p.focus ?? [];
+  const focusFactor = (area: string) => focus.includes(area) ? 1.15 : 1;
   const local = goalActivities(p.goal);
   function score(offset: number, priorities: string[]) {
     const { sets, days, runs } = buckets[offset + 4];
@@ -80,12 +82,17 @@ export function tonicLoad(p: Profile, now = new Date()) {
         part ? set.lift : 'Other',
         points,
         ratio,
-        liftFactor * (part && p.focus?.includes(part) ? 1.15 : 1),
+        liftFactor * (part ? focusFactor(part) : 1),
       );
     }
     for (const run of runs) {
       const ratio = relative(run.km / run.minutes, speed);
-      add('Running', ((run.minutes * (run.effort ?? 6)) / 6) * ratio, ratio, runFactor);
+      add(
+        'Running',
+        ((run.minutes * (run.effort ?? 6)) / 6) * ratio,
+        ratio,
+        runFactor * focusFactor('Cardio'),
+      );
     }
     return {
       total: Math.round(total),
@@ -107,7 +114,7 @@ export function tonicLoad(p: Profile, now = new Date()) {
     statedGoal: p.goal,
     activities,
     goals: p.goals,
-    focus: p.focus ?? [],
+    focus,
     plannedDays: planned,
     history,
     lower,

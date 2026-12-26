@@ -1,25 +1,28 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import { circleBase } from './backend';
 import { circleMobile } from './circleLocation';
 import { pilotVenues, type Zone } from './circleVenues';
 import { LiveGym } from './LiveGym';
-import { Gym, Portrait } from './Gym';
-import { demoPeople } from './roster';
-import { post, type Partner } from './LiveGymSession';
+import { BottomSheet, Gym, Portrait } from './Gym';
+import { demoPartnerSessions, demoPeople } from './roster';
+import { circleProfileLimits, post, type CircleProfile, type Partner } from './LiveGymSession';
 import { usePreview } from './preview';
 import { useLanguage } from './Language';
-import { Button, useTheme } from './ui';
+import { Button, Field, useTheme } from './ui';
 
 export function Social({ circle = false, venue, findPeople = false }: { circle?: boolean; venue?: Zone; findPeople?: boolean }) {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const { s } = useTheme();
   const { p, token, demoMode, demoFriends, setDemoFriend, blocked, hideBlocked } = usePreview();
   const canDiscover = !!token && circleMobile;
   const [partners, setPartners] = useState<Partner[]>();
   const revision = useRef(0);
   const [selected, select] = useState('');
+  const [profileId, showProfile] = useState('');
+  const [editingProfile, editProfile] = useState(false);
+  const [pendingRemoval, confirmRemoval] = useState<Partner>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const reload = useCallback(() => {
@@ -76,6 +79,39 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
       />
     );
   }
+  const demoPartners = demoMode
+    ? demoPeople.filter((person) => demoFriends.includes(person.id)).map((person) => ({
+      id: person.id,
+      name: person.name,
+      photo: person.photo,
+      bio: person.bio,
+      tags: (person.id === 'tara' ? ['Running', 'Weekends'] : [person.goal, person.window]).map(t),
+    }))
+    : [];
+  const demoMember = demoPartners.find((person) => person.id === profileId);
+  const member = demoMode ? demoMember : partners?.find((person) => person.id === profileId);
+  const sessions = demoMember && demoPartnerSessions[demoMember.id];
+  function profileButton(person: Partner) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[`${t('View profile')}: ${person.name}`, ...(person.tags ?? [])].join(', ')}
+        onPress={() => showProfile(person.id)}
+        style={({ pressed }) => [
+          s.row,
+          s.fill,
+          { minHeight: 48 },
+          pressed && { opacity: 0.72 },
+        ]}
+      >
+        <Portrait person={person} demo={demoMode} />
+        <View style={[s.fill, { gap: 4 }]}>
+          <Text style={s.name}>{person.name}</Text>
+          <PartnerTags tags={person.tags} />
+        </View>
+      </Pressable>
+    );
+  }
   const findButton = (
     <Button
       title="Find a partner nearby"
@@ -89,21 +125,18 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
       <Text accessibilityRole="header" style={s.name}>
         {t('My training partners')}
       </Text>
-      {demoPeople
-        .filter((person) => demoFriends.includes(person.id))
-        .map((person) => (
-          <View key={person.id} style={s.row}>
-            <Portrait person={person} demo />
-            <View style={s.fill}>
-              <Text style={s.name}>{person.name}</Text>
-            </View>
-            <Button
-              title="Remove"
-              accessibilityLabel={`Remove ${person.name}`}
-              onPress={() => setDemoFriend(person.id, false)}
-            />
-          </View>
-        ))}
+      {demoPartners.map((person) => (
+        <View key={person.id} style={s.row}>
+          {profileButton(person)}
+          <Button
+            title="Remove"
+            icon="user-minus"
+            iconOnly
+            accessibilityLabel={`${t('Remove')} ${person.name}`}
+            onPress={() => confirmRemoval(person)}
+          />
+        </View>
+      ))}
       {demoMode ? (
         <>
           {!demoFriends.length && (
@@ -137,34 +170,168 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
           {findButton}
         </>
       ) : (
-        partners.map(({ id, name, photo }) => (
-          <View key={id} style={s.card}>
-            <View style={s.row}>
-              <Image
-                source={{ uri: `data:image/jpeg;base64,${photo}` }}
-                style={[s.avatar, { width: 48, height: 48 }]}
-              />
-              <Text style={[s.name, s.fill]}>{name}</Text>
-              <Button
-                title={selected === id ? 'Cancel' : 'Manage'}
-                onPress={() => select(selected === id ? '' : id)}
-              />
+        <View>
+          {partners.map((person) => (
+            <View key={person.id} style={[s.card, { paddingVertical: 8 }]}>
+              <View style={s.row}>
+                {profileButton(person)}
+                <Button
+                  title={selected === person.id ? 'Cancel' : 'Manage'}
+                  onPress={() => select(selected === person.id ? '' : person.id)}
+                />
+              </View>
+              {selected === person.id && (
+                <>
+                  <Text style={s.copy}>
+                    {t('Remove disconnects you both. Block also hides you from each other.')}
+                  </Text>
+                  <View style={s.wrap}>
+                    <Button
+                      title="Remove"
+                      icon="user-minus"
+                      iconOnly
+                      accessibilityLabel={`${t('Remove')} ${person.name}`}
+                      disabled={busy}
+                      onPress={() => confirmRemoval(person)}
+                    />
+                    <Button title="Block" disabled={busy} onPress={() => change('block', person.id)} />
+                  </View>
+                </>
+              )}
             </View>
-            {selected === id && (
-              <>
-                <Text style={s.copy}>
-                  {t('Remove disconnects you both. Block also hides you from each other.')}
-                </Text>
-                <View style={s.wrap}>
-                  <Button title="Remove" disabled={busy} onPress={() => change('remove', id)} />
-                  <Button title="Block" disabled={busy} onPress={() => change('block', id)} />
-                </View>
-              </>
-            )}
-          </View>
-        ))
+          ))}
+        </View>
       )}
       {!demoMode && canDiscover && !!circleBase && !error && !!partners?.length && findButton}
+      {!demoMode && canDiscover && !!circleBase && !!token && (
+        <Button title="Edit my Circle profile" icon="edit-2" onPress={() => editProfile(true)} />
+      )}
+      {editingProfile && token && <CircleProfileSheet token={token} close={() => editProfile(false)} />}
+      {pendingRemoval && (
+        <BottomSheet centered close={() => confirmRemoval(undefined)}>
+          <Text accessibilityRole="header" style={[s.name, { paddingRight: 36 }]}>
+            {t('Remove training partner?')}
+          </Text>
+          <Text style={s.buttonText}>{pendingRemoval.name}</Text>
+          {!demoMode && <Text style={s.copy}>{t('You’ll both be removed from each other’s Circle.')}</Text>}
+          <View style={s.wrap}>
+            <Button title="Cancel" outlined onPress={() => confirmRemoval(undefined)} />
+            <Button
+              title="Remove"
+              onPress={() => {
+                confirmRemoval(undefined);
+                if (demoMode) setDemoFriend(pendingRemoval.id, false);
+                else void change('remove', pendingRemoval.id);
+              }}
+            />
+          </View>
+        </BottomSheet>
+      )}
+      {member && (
+        <BottomSheet close={() => showProfile('')}>
+          <View style={[s.row, { paddingRight: 36 }]}>
+            <Portrait person={member} demo={demoMode} />
+            <View style={[s.fill, { gap: 4 }]}>
+              <Text accessibilityRole="header" style={s.name}>{member.name}</Text>
+              <PartnerTags tags={member.tags} />
+            </View>
+          </View>
+          {!!member.bio && <Text style={s.copy}>{member.bio}</Text>}
+          <View style={s.card}>
+            <Text accessibilityRole="header" style={s.name}>{t('Sessions together')}</Text>
+            {sessions?.length ? (
+              <>
+                <Text style={s.label}>{t('Demo sessions')}</Text>
+                {sessions.map(({ title, daysAgo }) => {
+                  const date = new Date();
+                  date.setDate(date.getDate() - daysAgo);
+                  return (
+                    <View key={daysAgo}>
+                      <Text style={s.buttonText}>{t(title)}</Text>
+                      <Text style={s.copy}>
+                        {date.toLocaleDateString(language, { day: 'numeric', month: 'short', year: 'numeric' })}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </>
+            ) : (
+              <Text style={s.copy}>
+                {t(demoMode ? 'No demo sessions together yet.' : 'Circle does not track shared sessions yet.')}
+              </Text>
+            )}
+          </View>
+        </BottomSheet>
+      )}
     </>
+  );
+}
+
+function PartnerTags({ tags }: { tags?: string[] }) {
+  const { s, inset } = useTheme();
+  if (!tags?.length) return null;
+  return (
+    <View style={[s.wrap, { gap: 4 }]}>
+      {tags.map((tag) => (
+        <Text key={tag} style={[s.copy, { backgroundColor: inset, borderRadius: 12, paddingHorizontal: 8, maxWidth: '100%' }]}>
+          {tag}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+function CircleProfileSheet({ token, close }: { token: () => Promise<string>; close: () => void }) {
+  const { s } = useTheme();
+  const { t } = useLanguage();
+  const [profile, setProfile] = useState<CircleProfile>();
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void token().then((key) => post(key, 'circleprofile', {})).then(
+      (value) => { if (active) setProfile(value); },
+      () => { if (active) setError('Could not load your Circle profile.'); },
+    );
+    return () => { active = false; };
+  }, [token]);
+
+  async function save() {
+    if (!profile || saving) return;
+    setError('');
+    setSaving(true);
+    try {
+      await post(await token(), 'circleprofile', profile);
+      close();
+    } catch {
+      setError('Could not save your Circle profile. Try again.');
+      setSaving(false);
+    }
+  }
+
+  return (
+    <BottomSheet close={saving ? () => {} : close}>
+      <Text style={[s.title, { paddingRight: 36 }]}>{t('Edit my Circle profile')}</Text>
+      <Text style={s.copy}>
+        {t('Only your training partners can see these details, even when you’re hidden in Around. Leave fields blank to stop sharing them.')}
+      </Text>
+      {profile ? (
+        <>
+          <Field label="Short bio" multiline maxLength={circleProfileLimits.bio} value={profile.bio}
+            editable={!saving} onChangeText={(bio) => setProfile({ ...profile, bio })} />
+          {(['Training tag 1', 'Training tag 2'] as const).map((label, index) => (
+            <Field key={label} label={label} maxLength={circleProfileLimits.tag} value={profile.tags[index] ?? ''}
+              editable={!saving} onChangeText={(tag) => {
+                const tags = [profile.tags[0] ?? '', profile.tags[1] ?? ''];
+                tags[index] = tag;
+                setProfile({ ...profile, tags });
+              }} />
+          ))}
+          <Button title={saving ? 'Saving…' : 'Save and share'} active disabled={saving} onPress={() => void save()} />
+        </>
+      ) : !error && <Text style={s.copy}>{t('Loading…')}</Text>}
+      {!!error && <Text accessibilityRole="alert" style={s.error}>{t(error)}</Text>}
+    </BottomSheet>
   );
 }

@@ -39,7 +39,7 @@ const portraits: Record<string, ImageSourcePropType> = {
   tara: require('../assets/people/tara.jpg'),
 };
 
-export function Portrait({ person, demo }: { person: Member; demo: boolean }) {
+export function Portrait({ person, demo }: { person: Partner; demo: boolean }) {
   const { inset } = useTheme();
   return (
     <Image
@@ -59,16 +59,18 @@ export function BottomSheet({
   children,
   close,
   footer,
+  centered = false,
 }: {
   children: ReactNode;
   close: () => void;
   footer?: ReactNode;
+  centered?: boolean;
 }) {
   const { surface, line, ink, scrim } = useTheme();
   const safe = useSafeAreaInsets();
   return (
-    <Modal transparent animationType="slide" onRequestClose={close}>
-      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+    <Modal transparent animationType={centered ? 'fade' : 'slide'} onRequestClose={close}>
+      <View style={{ flex: 1, justifyContent: centered ? 'center' : 'flex-end', paddingHorizontal: centered ? 16 : 0 }}>
         <Pressable
           accessibilityLabel="Dismiss"
           onPress={close}
@@ -79,22 +81,25 @@ export function BottomSheet({
             maxHeight: '90%',
             alignSelf: 'center',
             width: '100%',
-            maxWidth: 520,
+            maxWidth: centered ? 340 : 520,
             backgroundColor: surface,
-            borderTopLeftRadius: 24,
-            borderTopRightRadius: 24,
+            borderRadius: centered ? 16 : 0,
+            borderTopLeftRadius: centered ? 16 : 24,
+            borderTopRightRadius: centered ? 16 : 24,
           }}
         >
-          <View
-            style={{
-              alignSelf: 'center',
-              marginTop: 10,
-              width: 36,
-              height: 4,
-              borderRadius: 3,
-              backgroundColor: line,
-            }}
-          />
+          {!centered && (
+            <View
+              style={{
+                alignSelf: 'center',
+                marginTop: 10,
+                width: 36,
+                height: 4,
+                borderRadius: 3,
+                backgroundColor: line,
+              }}
+            />
+          )}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Close"
@@ -102,7 +107,7 @@ export function BottomSheet({
             style={{
               position: 'absolute',
               right: 8,
-              top: 12,
+              top: centered ? 4 : 12,
               zIndex: 1,
               width: 48,
               height: 48,
@@ -117,8 +122,8 @@ export function BottomSheet({
             automaticallyAdjustKeyboardInsets
             contentContainerStyle={{
               paddingHorizontal: 20,
-              paddingTop: 14,
-              paddingBottom: footer ? 0 : Math.max(24, safe.bottom + 12),
+              paddingTop: centered ? 16 : 14,
+              paddingBottom: footer ? 0 : centered ? 16 : Math.max(24, safe.bottom + 12),
               gap: 12,
             }}
           >
@@ -346,8 +351,8 @@ export function Gym({ venueName, findPeople = false }: { venueName: string; find
   const [pairing, setPairing] = useState<'choose' | 'scan' | 'show' | 'tap' | 'confirm'>();
   const [selected, select] = useState<Member>();
   const [editing, edit] = useState(false);
-  const [visible, show] = useState(false);
-  const [modes, setModes] = useState(['Alternate']);
+  const [visible, show] = useState(true);
+  const [modes, setModes] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [next, setNext] = useState('');
   return (
@@ -384,7 +389,9 @@ export function Gym({ venueName, findPeople = false }: { venueName: string; find
         {findPeople && (
           <Text style={s.copy}>{t('Choose a profile to practise adding a partner.')}</Text>
         )}
-        <Roster demo members={demoPeople} onSelect={select} />
+        <View style={{ marginTop: 8 }}>
+          <Roster demo members={demoPeople} onSelect={select} />
+        </View>
       </View>
       {selected && pairing ? (
         <BottomSheet key={pairing} close={() => setPairing(undefined)}>
@@ -465,15 +472,20 @@ export function Gym({ venueName, findPeople = false }: { venueName: string; find
             const label = labels[mode] ?? mode;
             return (
               <View key={mode} style={[s.row, { minHeight: 48 }]}>
-                <Text style={[s.copy, s.fill, { color: ink }]}>{label}</Text>
+                <Text style={[s.copy, s.fill, { color: ink }]}>{t(label)}</Text>
                 <Switch
                   trackColor={{ true: mint }}
                   thumbColor="#fff"
-                  accessibilityLabel={label}
+                  accessibilityLabel={t(label)}
                   value={active}
-                  onValueChange={() =>
-                    mode === 'Visible' ? show(!visible) : setModes(toggleIntent(modes, mode))
-                  }
+                  onValueChange={(enabled) => {
+                    if (mode === 'Visible') {
+                      show(enabled);
+                    } else {
+                      if (visible || !active) setModes(toggleIntent(modes, mode));
+                      show(true);
+                    }
+                  }}
                 />
               </View>
             );

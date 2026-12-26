@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { restore, mergeCloud } from '../src/restore.ts';
-import { sample } from '../src/session.ts';
+import { best, sample } from '../src/session.ts';
 import { weeklyStats } from '../src/stats.ts';
 import { savedSessions } from '../src/history.ts';
 import { queueSession, queueWorkout } from '../src/workoutSync.ts';
@@ -72,6 +72,27 @@ test('mixed workout stays together, assistance does not inflate volume', async (
   assert.equal(savedSessions(p)[0].sets.length, 3);
   assert.equal(weeklyStats(p.history, 4, new Date(start), p.runs).volume, 0);
   assert.equal(p.runs[0].minutes, 12);
+});
+
+test('saved voice workouts update Profile records without mixing exercise variants', async () => {
+  const profile = {
+    ...sample,
+    history: [{ lift: 'Bench', kg: 60, reps: 1, date: new Date(start - 1).toISOString() }],
+  };
+  const sets = [
+    { exercise: { ...exercise, name: 'Back squat', unit: 'kg' }, reps: 3, load: 100 },
+    { exercise: { ...exercise, name: 'Barbell Deadlift', unit: 'kg' }, reps: 2, load: 120 },
+    { exercise: { ...exercise, name: 'Front squat', unit: 'kg' }, reps: 1, load: 120 },
+    { exercise: { ...exercise, name: 'Incline bench press', unit: 'kg' }, reps: 1, load: 80 },
+    { exercise: { ...exercise, name: 'Squat', equipment: 'Machine', unit: 'kg' }, reps: 1, load: 150 },
+  ];
+  const saved = queueWorkout(profile, randomUUID(), sets, start);
+  const synced = mergeCloud(profile, await read(saved.pendingWrites));
+  for (const { history } of [saved, synced]) {
+    assert.equal(best(history, 'Squat'), 100);
+    assert.equal(best(history, 'Deadlift'), 120);
+    assert.equal(best(history, 'Bench'), 60);
+  }
 });
 test('reject incomplete or inconsistent snapshots', async () => {
   await assert.rejects(read([undefined, event('b', {})]));

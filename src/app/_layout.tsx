@@ -40,12 +40,7 @@ const tabs = [
     require('../../assets/brand/around-outline.png'),
     require('../../assets/brand/around-active.png'),
   ],
-  [
-    'Circle',
-    '/circle',
-    require('../../assets/brand/circle-outline.png'),
-    require('../../assets/brand/circle-active.png'),
-  ],
+  ['Circle', '/circle'],
   [
     'Train',
     '/train',
@@ -127,7 +122,7 @@ function App({
   const [syncError, setSyncError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [pendingSession, setPendingSession] = useState<SessionDraft>();
-  const [demoFriends, setDemoFriends] = useState<string[]>([]);
+  const [demoFriends, setDemoFriends] = useState<string[]>(() => demoMode ? ['kabir', 'tara'] : []);
   const [blocked, setBlocked] = useState<string[]>([]);
   const [panel, setPanel] = useState<{
     title: Panel;
@@ -333,6 +328,9 @@ function App({
     synced === refresh
   )
     return <FirstVisit profile={p} onSave={(next) => save(next)} error={error} />;
+  const showQuickActions =
+    !dirty && !panel && status === 'ready' &&
+    (!account || p.setupDone || p.history.length > 0 || p.cloudRevision !== undefined || syncError);
   return (
     <ThemeContext.Provider value={theme}>
       <PreviewContext.Provider
@@ -355,6 +353,7 @@ function App({
           saveRoutine,
           saving: status === 'saving',
           saveError: error,
+          showTrainActions: showQuickActions && !voiceBusy,
           update,
           open,
         }}
@@ -488,47 +487,25 @@ function App({
                   {t(error)}
                 </Text>
               )}
-              {!dirty &&
-                !panel &&
-                status === 'ready' &&
-                (signedIn || path === '/train') &&
-                (!account ||
-                  p.setupDone ||
-                  p.history.length > 0 ||
-                  p.cloudRevision !== undefined ||
-                  syncError) && (
-                  <View style={[s.row, { paddingHorizontal: 20, gap: 4, flexWrap: 'wrap' }]}>
-                    {!voiceBusy && path === '/train' && (
-                      <>
-                        <Button
-                          title="Start workout"
-                          active
-                          onPress={() => open('Start workout')}
-                        />
-                        <Button title="Log session" outlined onPress={() => open('Log session')} />
-                      </>
-                    )}
-                    {signedIn && (
-                      <View style={[s.fill, { minWidth: 58, paddingVertical: 6 }]}>
-                        <VoiceLog
-                          onBusy={setVoiceBusy}
-                          disabled={false}
-                          onSave={async (sets, id) => {
-                            try {
-                              return save(
-                                queueWorkout(p, id, sets, Date.now(), { name: 'Workout' }),
-                                id,
-                              );
-                            } catch {
-                              setError('Check the set details before saving.');
-                              return false;
-                            }
-                          }}
-                        />
-                      </View>
-                    )}
-                  </View>
-                )}
+              {showQuickActions && signedIn && (
+                <View style={{ paddingHorizontal: 20, paddingVertical: 6 }}>
+                  <VoiceLog
+                    onBusy={setVoiceBusy}
+                    disabled={false}
+                    onSave={async (sets, id) => {
+                      try {
+                        return save(
+                          queueWorkout(p, id, sets, Date.now(), { name: 'Workout' }),
+                          id,
+                        );
+                      } catch {
+                        setError('Check the set details before saving.');
+                        return false;
+                      }
+                    }}
+                  />
+                </View>
+              )}
               <View aria-live="polite">
                 {!!notice && lastSaved && (
                   <Pressable
@@ -603,12 +580,16 @@ function App({
                         onPress={() => router.navigate(url)}
                       >
                         <View style={{ width: 40, height: 28, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? tint : undefined }}>
-                          <Image
-                            accessible={false}
-                            source={selected ? active : outline}
-                            resizeMode="contain"
-                            style={{ width: 24, height: 24, tintColor: dark ? color : undefined }}
-                          />
+                          {title === 'Circle' ? (
+                            <Feather accessible={false} name="users" size={24} color={color} />
+                          ) : (
+                            <Image
+                              accessible={false}
+                              source={selected ? active : outline}
+                              resizeMode="contain"
+                              style={{ width: 24, height: 24, tintColor: dark ? color : undefined }}
+                            />
+                          )}
                         </View>
                         <Text style={[s.label, { color, letterSpacing: 0, textAlign: 'center', fontWeight: selected ? '700' : '400' }]}>
                           {t(title)}

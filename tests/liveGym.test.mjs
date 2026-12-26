@@ -79,7 +79,7 @@ test('starts hidden, uses status for edits and carries only current consent on 3
   await start();
   assert.deepEqual(calls.map(c => c.action), ['gyms', 'observe']);
   assert.equal(calls[1].body.visible, false);
-  assert.deepEqual(calls[1].body.profile, { modes: ['Solo'] });
+  assert.deepEqual(calls[1].body.profile, { modes: ['At the gym'] });
   session.edit('Partner', profile);
   await flush();
   assert.equal(calls[2].action, 'status');
@@ -97,6 +97,17 @@ test('starts hidden, uses status for edits and carries only current consent on 3
   assert.equal(calls.length, 6);
   assert.equal(calls.at(-1).action, 'leave');
   assert.equal(snapshots.at(-1).visible, false);
+});
+
+test('can publish a visit without advertising a specific intent', async t => {
+  const { calls, start, session } = setup(t);
+  await start();
+  session.edit('At the gym', profile);
+  await flush();
+  assert.deepEqual(calls.at(-1), {
+    action: 'status',
+    body: { visible: true, profile: { ...publicCard(profile), modes: ['At the gym'] } },
+  });
 });
 
 test('checking never shows members; capped roster expiry denies detail actions', async t => {

@@ -281,17 +281,22 @@ export function LiveGym({
           {!!visit && (
             <View style={s.card}>
               <Text style={s.label}>{t('TODAY’S INTENT')}</Text>
-              {saving ? (
-                <Text style={s.copy}>{intent}</Text>
-              ) : (
-                <Choices
-                  items={intents}
-                  selected={[intent]}
-                  pick={(mode) => session.current?.edit(mode, visible ? p : undefined)}
-                />
-              )}
               {card ? (
                 <>
+                  {saving ? (
+                    <Text style={s.copy}>{t(intent)}</Text>
+                  ) : (
+                    <>
+                      {!visible && (
+                        <Text style={s.copy}>{t('Choosing an intent makes your profile visible nearby.')}</Text>
+                      )}
+                      <Choices
+                        items={intents}
+                        selected={[intent]}
+                        pick={(mode) => session.current?.edit(mode, p)}
+                      />
+                    </>
+                  )}
                   <View style={s.row}>
                     <Photo data={card.photo} />
                     <Text style={[s.copy, s.fill]}>

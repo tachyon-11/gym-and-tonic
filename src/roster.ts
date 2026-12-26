@@ -1,4 +1,4 @@
-import type { Comparison, Member } from './LiveGymSession';
+import { defaultIntent, type Comparison, type Member } from './LiveGymSession.ts';
 export type { Comparison } from './LiveGymSession';
 
 export const filters = ['Everyone', 'Alternates', 'Spotters', 'Partners'] as const;
@@ -13,13 +13,12 @@ export const labels: Record<string, string> = {
 
 export function status(modes: string[]) {
   if (modes.includes('Solo')) return labels.Solo;
-  return modes.map((mode) => labels[mode] ?? mode).join(' · ');
+  return modes.map((mode) => labels[mode] ?? mode).join(' · ') || defaultIntent;
 }
 
 export function toggleIntent(previous: string[], mode: string) {
   const other = mode === 'Solo' ? previous : previous.filter((m) => m !== 'Solo');
-  const next = other.includes(mode) ? other.filter((m) => m !== mode) : [...other, mode];
-  return next.length ? next : ['Solo'];
+  return other.includes(mode) ? other.filter((m) => m !== mode) : [...other, mode];
 }
 
 export function filterRoster(members: Member[], filter: Filter, hidden: string[] = []) {
@@ -36,7 +35,7 @@ export function filterRoster(members: Member[], filter: Filter, hidden: string[]
 export function availabilityGroups(people: Member[]) {
   const groups = new Map<string, Member[]>();
   for (const person of people) {
-    const heading = status(person.modes) || 'At the gym';
+    const heading = status(person.modes);
     const group = groups.get(heading);
     if (group) group.push(person);
     else groups.set(heading, [person]);
@@ -117,3 +116,11 @@ export const demoPeople: Member[] = [
     bio: 'Weekend runner. I’m working on hip mobility between long runs.',
   },
 ];
+
+export const demoPartnerSessions: Partial<Record<string, { title: string; daysAgo: number }[]>> = {
+  kabir: [
+    { title: 'Squat session', daysAgo: 3 },
+    { title: 'Strength session', daysAgo: 10 },
+  ],
+  tara: [{ title: 'Mobility session', daysAgo: 5 }],
+};

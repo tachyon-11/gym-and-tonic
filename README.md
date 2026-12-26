@@ -6,7 +6,8 @@ The main tabs are Around, Circle, Train and Progress. Around groups people by
 availability, with your visibility shown above the roster. Circle lists
 partners; Find a partner nearby opens discovery in Around. Open a profile
 there to add a partner in person. Train has Overview (Tonic Load, coach and
-recent sessions), Routines and History. Routines also includes full history. The avatar
+recent sessions), Routines and History. Start workout and Log session sit
+just below Tonic Load. Routines also includes full history. The avatar
 opens Profile. Android uses the hosted Firebase-authenticated Azure service
 for hold-to-record, coach, recaps, equipment and suggestions. No local proxy
 or personal Sarvam key is needed. Live discovery requires an explicit foreground visit in the 100 m Hill Ridge
@@ -16,7 +17,13 @@ may leave a profile visible until its lease expires (up to five minutes).
 
 **Demo mode** is off by default. Check it beside the wordmark on Around
 to switch to Ari's temporary profile, four fictional people, recorded
-comparisons, workouts and charts. Add partner → Tap to connect, Scan QR or
+comparisons, workouts and charts. Circle starts with Kabir and Tara as
+training partners. Tap either name for their profile and sample sessions together.
+Demo availability starts visible as **At the gym** until you choose an intent.
+Circle shows a short bio and up to two training tags when provided; visit
+status stays in Around. Live partners stay listed even when hidden or not
+at the gym. Live Circle does not track shared sessions.
+Add partner → Tap to connect, Scan QR or
 Show QR → Continue → Confirm adds a temporary connection without hardware.
 Uncheck it on Around or restart to discard the session and return to your own
 profile. No demo profile, workouts, connections or recaps are persisted or
@@ -28,8 +35,10 @@ venues and uses data © [OpenStreetMap contributors](https://www.openstreetmap.o
 available under the Open Database License (ODbL). On Android,
 the first location check filters the catalog on-device without a map request or
 check-in. Selecting a place opens its live check-in controls if Circle is
-configured. A separate opt-in starts a hidden visit; only checked-in, visible
-users at the same venue show up. Empty results are expected away from the
+configured. A separate opt-in starts a hidden visit. Choosing an intent shows
+your profile nearby; choose **At the gym** to show it without an intent. You
+can hide it again at any time. Only checked-in, visible users at the same venue
+show up. Empty results are expected away from the
 pilot venues. Venue centres are not entrance coordinates or proof of attendance.
 The dismissible **Ready for today?** popup slides up over the bottom tabs
 when a new venue is detected. Android checks every 30 seconds while in the
@@ -71,6 +80,10 @@ including matching (intent/goal hints rather than Prism). To run this alternativ
    documents remain stored. Venue check-in stores the venue, visit times and
    visible card, not raw GPS coordinates. Paired names and photo snapshots
    remain until removal or blocking. Blocks and reports are separate records.
+   **Circle → Edit my Circle profile** shares an optional bio and two tags
+   with linked partners only, not with nearby visitors. These details are saved
+   separately in `circleProfiles` and are available without a live visit.
+   Clear the fields and save to stop sharing them.
    For the optional anywhere pilot, set `CIRCLE_NEARBY=1` **on the server**.
    In this mode only, the server stores the latest precise fix while visible
    in the private visit record (75-second lease, then TTL cleanup). Leaving
@@ -80,8 +93,9 @@ including matching (intent/goal hints rather than Prism). To run this alternativ
    visible. Select Add partner → Show my QR on one and Scan QR on the other.
    Both confirm the name and photo within 60 seconds. Codes are single-use;
    leaving or hiding ends eligibility. An internet connection is required.
-   Check My training partners after leaving. Manage → Remove disconnects
-   both accounts; Block also prevents future pairing and mutual discovery.
+   Check My training partners after leaving. Manage → Remove opens a
+   confirmation before disconnecting both accounts; Block also prevents
+   future pairing and mutual discovery.
    With a new Android build and NFC enabled, you can also select
    **Tap to connect**. Choose **Share by tap** on a phone that supports
    host card emulation and **Read a tap** on the other NFC phone. Hold the
@@ -176,7 +190,8 @@ emulator, install Android Studio and platform tools, start a virtual device
 from Device Manager, and press `a` in the Expo terminal. For Expo Go on a
 phone, start Expo with `npm start -- --lan` on a trusted network instead.
 
-Tap the avatar for Profile. Edit routine and record selection remain previews.
+Tap the avatar for Profile. Bench, Squat and Deadlift records update from
+saved workouts. Edit routine and manual record editing remain previews.
 Profile → Appearance previews System (default), Light or Dark across the
 app. Save profile to keep it locally or Discard to restore the previous theme.
 Light and Dark use the same layout and Outfit headings. Solid mint buttons
@@ -234,7 +249,8 @@ scores between users or chase extra points after reaching a target.
   leaning, running, football and swimming prioritize running (+20%). Mixed,
   hybrid or unmatched goals are neutral. These are preferences, not claims
   that a particular exercise guarantees body composition changes.
-- **Optional focus**: for broad goals only, selected muscles get +15%.
+- **Optional focus**: for broad goals only, lifts targeting selected muscles
+  get +15%. Selecting Cardio gives the same bonus to logged runs.
 - **Target**: average weekly points over up to four completed weeks, starting
   at the first active week and including later rest weeks. With no history,
   use 30 points per planned training day (three days if unspecified).

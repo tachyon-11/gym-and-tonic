@@ -62,9 +62,9 @@ export default function ProfileScreen() {
     },
   ] as const;
   return (
-    <>
-      {!!error && <Text accessibilityRole="alert" style={s.error}>{t(error)}</Text>}
-      <View style={s.row}>
+    <View>
+      {!!error && <Text accessibilityRole="alert" style={[s.error, { marginBottom: 16 }]}>{t(error)}</Text>}
+      <View style={[s.row, { gap: 12, marginBottom: 16 }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('Choose profile photo')}
@@ -93,7 +93,7 @@ export default function ProfileScreen() {
             <Feather name="camera" size={14} color={onMint} />
           </View>
         </Pressable>
-        <View style={s.fill}>
+        <View style={[s.fill, { gap: 4 }]}>
           <Text style={s.name}>{p.name || t('Your name')}</Text>
           <Text style={s.copy}>{[p.experience, p.time].filter(Boolean).map(t).join(' · ')}</Text>
           <Text style={s.copy}>{t('Contact details stay on this phone.')}</Text>
@@ -109,65 +109,18 @@ export default function ProfileScreen() {
             onPress={() => open('Edit records')}
           />
         </View>
-        <View style={s.row}>
-          {lifts.map((l) => (
-            <View key={l} style={s.fill}>
-              <Text style={[s.title, { color: mint }]}>{best(p.history, l) || '—'}</Text>
-              <Text style={s.copy}>{t(l)}</Text>
-            </View>
-          ))}
-        </View>
-      </View>
-      <View style={s.card}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${t('Language')} · ${languages[language]}`}
-          accessibilityState={{ expanded: languageOpen }}
-          onPress={() => setLanguageOpen(!languageOpen)}
-          style={[s.row, { minHeight: 44 }]}
-        >
-          <Feather name="globe" size={21} color={mint} />
-          <View style={s.fill}>
-            <Text style={s.name}>{t('Language')}</Text>
-            <Text style={s.copy}>{languages[language]}</Text>
-          </View>
-          <Feather name={languageOpen ? 'chevron-up' : 'chevron-down'} size={19} color={muted} />
-        </Pressable>
-        {languageOpen && (
-          <>
-            <Text style={s.copy}>{t('Changes app text and AI replies on this device.')}</Text>
-            <View style={s.wrap}>
-              {Object.entries(languages).map(([code, name]) => (
-                <Button key={code} title={name} selected={code === language} disabled={languageBusy}
-                  onPress={async () => {
-                    if (!isLanguage(code) || code === language) return;
-                    setLanguageBusy(true);
-                    setError('');
-                    try {
-                      await select(code);
-                    } catch {
-                      setError('Could not save the language. Try again.');
-                    } finally {
-                      setLanguageBusy(false);
-                    }
-                  }} />
-              ))}
-            </View>
-          </>
-        )}
-      </View>
-      <View style={s.card}>
-        <Text style={s.label}>{t('APPEARANCE')}</Text>
-        <View style={s.row}>
-          {appearances.map((appearance) => (
-            <View key={appearance} style={s.fill}>
-              <Button
-                title={appearance}
-                selected={(p.appearance ?? 'System') === appearance}
-                onPress={() => update({ appearance })}
-              />
-            </View>
-          ))}
+        <View style={[s.row, { alignItems: 'flex-start' }]}>
+          {lifts.map((lift) => {
+            const kg = best(p.history, lift);
+            return (
+              <View key={lift} style={s.fill}>
+                <Text style={[s.title, { color: mint, fontVariant: ['tabular-nums'] }]}>
+                  {kg ? kg.toLocaleString(language, { maximumFractionDigits: 2 }) : '—'}
+                </Text>
+                <Text style={s.copy}>{t(lift)}</Text>
+              </View>
+            );
+          })}
         </View>
       </View>
       {sections.map(({ title, summary, icon }, i) => (
@@ -179,14 +132,14 @@ export default function ProfileScreen() {
             style={[s.row, { minHeight: 44 }]}
             onPress={() => setSection(section === title ? '' : title)}
           >
-            <Feather name={icon} size={21} color={mint} />
-            <View style={s.fill}>
+            <Feather name={icon} size={20} color={mint} />
+            <View style={[s.fill, { gap: 4 }]}>
               <Text style={s.name}>{t(title)}</Text>
               {section !== title && <Text style={s.copy}>{t(summary)}</Text>}
             </View>
             <Feather
               name={section === title ? 'chevron-up' : 'chevron-down'}
-              size={19}
+              size={20}
               color={muted}
             />
           </Pressable>
@@ -235,24 +188,81 @@ export default function ProfileScreen() {
                 {!p.goals.length && !all && (
                   <Text style={s.copy}>{t('Try “build muscle” or browse tags.')}</Text>
                 )}
-                <View style={s.wrap}>
+                <View style={[s.wrap, { marginTop: 4 }]}>
                   {(all ? tags : p.goals).map((tag) => (
                     <Button
                       key={tag}
                       title={goals[tag]?.badge ?? tag}
                       selected={p.goals.includes(tag)}
+                      style={{ minHeight: 44, paddingHorizontal: 8 }}
                       onPress={() => update({ goals: toggle(p.goals, tag) })}
                     />
                   ))}
                 </View>
                 <Button
                   title={all ? 'Show selected' : 'Browse tags'}
+                  style={{ alignSelf: 'flex-start' }}
                   onPress={() => setAll(!all)}
                 />
               </>
             ))}
         </View>
       ))}
-    </>
+      <View style={s.card}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${t('Language')} · ${languages[language]}`}
+          accessibilityState={{ expanded: languageOpen }}
+          onPress={() => setLanguageOpen(!languageOpen)}
+          style={[s.row, { minHeight: 44 }]}
+        >
+          <Feather name="globe" size={20} color={mint} />
+          <View style={[s.fill, { gap: 4 }]}>
+            <Text style={s.name}>{t('Language')}</Text>
+            <Text style={s.copy}>{languages[language]}</Text>
+          </View>
+          <Feather name={languageOpen ? 'chevron-up' : 'chevron-down'} size={20} color={muted} />
+        </Pressable>
+        {languageOpen && (
+          <>
+            <Text style={s.copy}>{t('Changes app text and AI replies on this device.')}</Text>
+            <View style={s.wrap}>
+              {Object.entries(languages).map(([code, name]) => (
+                <Button key={code} title={name} selected={code === language} disabled={languageBusy}
+                  onPress={async () => {
+                    if (!isLanguage(code) || code === language) return;
+                    setLanguageBusy(true);
+                    setError('');
+                    try {
+                      await select(code);
+                    } catch {
+                      setError('Could not save the language. Try again.');
+                    } finally {
+                      setLanguageBusy(false);
+                    }
+                  }} />
+              ))}
+            </View>
+          </>
+        )}
+      </View>
+      <View style={s.card}>
+        <View style={s.row}>
+          <Feather name="sun" size={20} color={mint} />
+          <Text accessibilityRole="header" aria-level={2} style={s.name}>{t('Appearance')}</Text>
+        </View>
+        <View style={[s.row, { alignItems: 'stretch' }]}>
+          {appearances.map((appearance) => (
+            <Button
+              key={appearance}
+              style={s.fill}
+              title={appearance}
+              selected={(p.appearance ?? 'System') === appearance}
+              onPress={() => update({ appearance })}
+            />
+          ))}
+        </View>
+      </View>
+    </View>
   );
 }

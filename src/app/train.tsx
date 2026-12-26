@@ -1,8 +1,8 @@
 import { Feather } from '@expo/vector-icons';
-import { Pressable, Text } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { LoadCard } from '../LoadCard';
 import { usePreview } from '../preview';
-import { useTheme } from '../ui';
+import { Button, useTheme } from '../ui';
 
 import { SessionList } from '../SessionDetails';
 import { useLanguage } from '../Language';
@@ -10,10 +10,16 @@ import { useLanguage } from '../Language';
 export default function Train() {
   const { t } = useLanguage();
   const { s, mint } = useTheme();
-  const { open } = usePreview();
+  const { open, showTrainActions } = usePreview();
   return (
     <>
       <LoadCard />
+      {showTrainActions && (
+        <View style={[s.row, { alignItems: 'stretch' }]}>
+          <Button title="Start workout" style={s.fill} active onPress={() => open('Start workout')} />
+          <Button title="Log session" style={s.fill} outlined onPress={() => open('Log session')} />
+        </View>
+      )}
       <Pressable
         accessibilityRole="button"
         onPress={() => open('Ask coach')}

@@ -9,6 +9,8 @@ import { useLanguage } from './Language';
 import { Button, Choices, useTheme, toggle } from './ui';
 import type { Profile } from './session';
 
+const focusAreas = [...muscles, 'Cardio'];
+
 export function LoadCard() {
   const tonicRequest = useTonicRequest();
   const { t } = useLanguage();
@@ -119,73 +121,80 @@ export function LoadCard() {
         <Feather name={expanded ? 'chevron-up' : 'chevron-down'} color={mint} size={16} />
       </Pressable>
       {expanded && (
-        <>
-          <Text style={s.name}>
-            {p.goal.trim() || p.goals.map(t).join(' · ') || t('Stay consistent')}
-          </Text>
-          <Text style={s.copy}>
-            Points reflect reps, relative weight or pace, and effort. They don’t measure recovery or
-            safety.
-          </Text>
-          <Text style={s.copy}>
-            {calibrating
-              ? 'Provisional target. Log two active weeks to personalize it.'
-              : 'Your target uses completed weeks only.'}
-          </Text>
-          {priorities.length ? (
-            <>
-              <Text style={s.label}>{t('PRIORITY ACTIVITIES')}</Text>
-              <Text style={s.name}>{priorities.map(t).join(' · ')}</Text>
+        <View style={{ gap: 16 }}>
+          <View style={{ gap: 4 }}>
+            <Text style={s.name}>
+              {p.goal.trim() || p.goals.map(t).join(' · ') || t('Stay consistent')}
+            </Text>
+            <Text style={s.copy}>
+              Points reflect reps, relative weight or pace, and effort. They don’t measure recovery or
+              safety.
+            </Text>
+          </View>
+          <View style={{ gap: priorities.length ? 8 : 4 }}>
+            {priorities.length ? (
+              <>
+                <Text style={s.label}>{t('PRIORITY ACTIVITIES')}</Text>
+                <Text style={s.name}>{priorities.map(t).join(' · ')}</Text>
+                <Text style={s.copy}>
+                  Extra credit for progress here. Other activities still count.
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={s.label}>{t('OPTIONAL FOCUS AREAS')}</Text>
+                <Choices
+                  compact
+                  items={focusAreas}
+                  selected={focus}
+                  pick={(name) => update({ focus: toggle(focus, name) })}
+                />
+              </>
+            )}
+          </View>
+          <View style={{ gap: 8 }}>
+            <View style={{ gap: 4 }}>
+              <Text style={s.label}>WEEKLY TARGET / {inputs.lower}–{inputs.upper} PTS</Text>
               <Text style={s.copy}>
-                Extra credit for progress here. Other activities still count.
+                {calibrating
+                  ? 'Provisional target. Log two active weeks to personalize it.'
+                  : 'Your target uses completed weeks only.'}
               </Text>
-            </>
-          ) : (
-            <>
-              <Text style={s.label}>{t('OPTIONAL FOCUS AREAS')}</Text>
-              <Choices
-                items={muscles}
-                selected={focus}
-                pick={(name) => update({ focus: toggle(focus, name) })}
-              />
-            </>
-          )}
-          <Text style={s.label}>
-            WEEKLY TARGET / {inputs.lower}–{inputs.upper} PTS
-          </Text>
-          {goal && <Text style={s.copy}>{goal.reason}</Text>}
-          {!calibrating && (
-            <>
-              <Text style={s.copy}>
-                Share four weeks of activity totals, written goal, tags, focus and planned days with
-                Sarvam. No contacts or notes.
-              </Text>
-              <Button
-                title={busy ? 'Thinking…' : 'Suggest weekly goal'}
-                disabled={busy}
-                onPress={suggest}
-              />
-              {!!error && <Text style={s.error}>{error}</Text>}
-              {draft?.context === context && (
-                <>
-                  <Text style={s.name}>{draft.target} points</Text>
-                  <Text style={s.copy}>
-                    {draft.priorities.join(' · ') || 'General goal weighting'}
-                  </Text>
-                  <Text style={s.copy}>{draft.reason}</Text>
-                  <Button
-                    active
-                    title="Use this goal"
-                    onPress={() => {
-                      update({ loadGoal: draft });
-                      setDraft(undefined);
-                    }}
-                  />
-                </>
-              )}
-            </>
-          )}
-        </>
+              {goal && <Text style={s.copy}>{goal.reason}</Text>}
+            </View>
+            {!calibrating && (
+              <>
+                <Text style={s.copy}>
+                  Share four weeks of activity totals, written goal, tags, focus and planned days
+                  with Sarvam. No contacts or notes.
+                </Text>
+                <Button
+                  title={busy ? 'Thinking…' : 'Suggest weekly goal'}
+                  disabled={busy}
+                  onPress={suggest}
+                />
+                {!!error && <Text style={s.error}>{error}</Text>}
+                {draft?.context === context && (
+                  <View style={{ gap: 4 }}>
+                    <Text style={s.name}>{draft.target} points</Text>
+                    <Text style={s.copy}>
+                      {draft.priorities.join(' · ') || 'General goal weighting'}
+                    </Text>
+                    <Text style={s.copy}>{draft.reason}</Text>
+                    <Button
+                      active
+                      title="Use this goal"
+                      onPress={() => {
+                        update({ loadGoal: draft });
+                        setDraft(undefined);
+                      }}
+                    />
+                  </View>
+                )}
+              </>
+            )}
+          </View>
+        </View>
       )}
     </View>
   );
