@@ -48,6 +48,7 @@ export type Member = {
   regularity: string;
 };
 type Verdict = { score?: number; reason: string } | null;
+export type Comparison = { today: Verdict; regular: Verdict };
 type Visit = {
   state: 'inside' | 'checking' | 'outside';
   gym: string;
@@ -73,7 +74,7 @@ type Replies = {
   gyms: { gyms: Zone[]; nearby?: boolean };
   observe: Visit;
   status: Visit;
-  match: { today: Verdict; regular: Verdict };
+  match: Comparison;
   report: unknown;
   block: unknown;
   leave: unknown;
@@ -179,7 +180,7 @@ export class LiveSession {
       this.gym = anywhere ? nearbyMode : selected?.id;
       this.token = await token();
       if (this.closed) return;
-      if (!this.token) throw new VisitError('Sign in to use Here now.');
+      if (!this.token) throw new VisitError('Sign in to use Around.');
       const { gyms, nearby } = await post(this.token, 'gyms', {});
       if (this.closed) return;
       const zones = gyms.filter(

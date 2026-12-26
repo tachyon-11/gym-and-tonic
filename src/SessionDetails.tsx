@@ -48,17 +48,17 @@ export function SessionList({ recent = false }: { recent?: boolean }) {
 function Recap({ session, onRetry }: { session: Session; onRetry: () => void }) {
   const { t } = useLanguage();
   const { s } = useTheme();
-  const { summaries } = usePreview();
+  const { summaries, demoMode } = usePreview();
   const key = recapKey(session);
   const live = summaries[key];
-  const [cached, setCached] = useState<string | null>();
+  const [cached, setCached] = useState<string | null | undefined>(demoMode ? null : undefined);
   const [readError, setReadError] = useState(false);
   useEffect(() => {
-    if (!live)
+    if (!demoMode && !live)
       AsyncStorage.getItem(key)
         .then(setCached)
         .catch(() => setReadError(true));
-  }, [key, live]);
+  }, [key, live, demoMode]);
   const recap = live?.text ?? cached;
   if (recap)
     return (

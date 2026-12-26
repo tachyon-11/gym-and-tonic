@@ -3,6 +3,7 @@ import { Miniature } from './Brand';
 import { router } from 'expo-router';
 import QRCode from 'react-native-qrcode-svg';
 import { usePreview } from './preview';
+import { useLanguage } from './Language';
 import { useState, type ReactNode } from 'react';
 import {
   Image,
@@ -38,22 +39,14 @@ const portraits: Record<string, ImageSourcePropType> = {
   tara: require('../assets/people/tara.jpg'),
 };
 
-export function Portrait({
-  person,
-  demo,
-  large,
-}: {
-  person: Member;
-  demo: boolean;
-  large?: boolean;
-}) {
+export function Portrait({ person, demo }: { person: Member; demo: boolean }) {
   const { inset } = useTheme();
   return (
     <Image
       source={demo ? portraits[person.id] : { uri: `data:image/jpeg;base64,${person.photo}` }}
       style={{
-        width: large ? 60 : 42,
-        height: large ? 60 : 42,
+        width: 42,
+        height: 42,
         borderRadius: 30,
         backgroundColor: inset,
       }}
@@ -62,7 +55,15 @@ export function Portrait({
   );
 }
 
-export function BottomSheet({ children, close }: { children: ReactNode; close: () => void }) {
+export function BottomSheet({
+  children,
+  close,
+  footer,
+}: {
+  children: ReactNode;
+  close: () => void;
+  footer?: ReactNode;
+}) {
   const { surface, line, ink, scrim } = useTheme();
   const safe = useSafeAreaInsets();
   return (
@@ -117,12 +118,23 @@ export function BottomSheet({ children, close }: { children: ReactNode; close: (
             contentContainerStyle={{
               paddingHorizontal: 20,
               paddingTop: 14,
-              paddingBottom: Math.max(24, safe.bottom + 12),
+              paddingBottom: footer ? 0 : Math.max(24, safe.bottom + 12),
               gap: 12,
             }}
           >
             {children}
           </ScrollView>
+          {footer && (
+            <View
+              style={{
+                paddingHorizontal: 20,
+                paddingTop: 8,
+                paddingBottom: Math.max(20, safe.bottom + 12),
+              }}
+            >
+              {footer}
+            </View>
+          )}
         </View>
       </View>
     </Modal>
@@ -232,93 +244,110 @@ export function Roster({
   );
 }
 
-function MemberSheet({
+export function MemberProfile({
   member,
-  close,
   demo = false,
   comparison,
-  children,
 }: {
   member: Member;
-  close: () => void;
   demo?: boolean;
   comparison?: Comparison;
-  children: ReactNode;
 }) {
-  const { s, ink } = useTheme();
-  const fields = [
-    ['Goal', member.goal],
-    ['Split', member.split],
-    ['Usually', member.window],
-    ['Frequency', member.frequency],
-    ['Consistency', member.regularity],
-  ].filter(([, value]) => value);
+  const { s, mint } = useTheme();
+  const { t } = useLanguage();
+  const [expanded, setExpanded] = useState(false);
+  const solo = member.modes.includes('Solo');
+  const training = [
+    [member.experience, member.goal, member.split],
+    [member.window, member.frequency, member.regularity],
+  ]
+    .map((row) => row.filter(Boolean).join(' · '))
+    .filter(Boolean);
+  const fits = (['today', 'regular'] as const).flatMap((key) => {
+    const fit = comparison?.[key];
+    return fit ? [{ ...fit, label: t(key === 'today' ? 'Today' : 'Regular partner') }] : [];
+  });
+  const reasons = fits.filter((fit) => fit.reason && fit.score !== undefined);
+  const hasDetails = !!(member.bio || member.next || training.length || reasons.length);
   return (
-    <BottomSheet close={close}>
-      <View style={[s.row, { paddingRight: 34, gap: 16 }]}>
-        <Portrait person={member} demo={demo} large />
-        <View style={[s.fill, { gap: 4 }]}>
-          <Text style={s.title}>{member.name}</Text>
-          <Text style={s.copy}>{member.experience}</Text>
-          <Text style={s.buttonText}>{status(member.modes)}</Text>
+    <>
+      <View style={[s.row, { paddingRight: demo ? 36 : 0, gap: 12 }]}>
+        <Portrait person={member} demo={demo} />
+        <View style={[s.fill, { gap: 2 }]}>
+          <Text style={s.name}>{member.name}</Text>
+          <Text style={s.copy}>
+            {[member.current, solo ? t('Please don’t interrupt') : status(member.modes)]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
         </View>
       </View>
-      {member.modes.includes('Solo') && <Text style={s.name}>Please don’t interrupt</Text>}
-      {!member.modes.includes('Solo') && !!member.note && <Text style={s.name}>{member.note}</Text>}
-      {!!member.bio && <Text style={[s.copy, { color: ink }]}>{member.bio}</Text>}
-      {[
-        ['Now', member.current],
-        ['Next', member.next],
-      ].map(([k, v]) =>
-        v ? (
-          <View key={k} style={s.row}>
-            <Text style={[s.copy, { width: 84 }]}>{k}</Text>
-            <Text style={[s.buttonText, s.fill]}>{v}</Text>
-          </View>
-        ) : null,
-      )}
-      {demo && (
-        <Text style={[s.copy, { fontSize: 13 }]}>Demo · Sample fit with Ari, not your account</Text>
+      {!solo && !!member.note && (
+        <Text style={[s.name, { fontWeight: '400', lineHeight: 24 }]}>{member.note}</Text>
       )}
       {comparison &&
-        (['today', 'regular'] as const).map((key) => {
-          const fit = comparison[key];
-          if (!fit) return null;
-          return (
-            <View key={key} style={[s.card, s.row, { paddingBottom: 4 }]}>
-              <View style={[s.fill, { gap: 4 }]}>
-                <Text style={s.name}>{key === 'today' ? 'Today' : 'Regular partner'}</Text>
-                {!!fit.reason && <Text style={s.copy}>{fit.reason}</Text>}
+        (fits.length ? (
+          <View style={[s.wrap, { columnGap: 24, marginTop: 4 }]}>
+            {fits.map((fit) => (
+              <View key={fit.label} style={[s.row, { gap: 6, flexShrink: 1 }]}>
+                <Text style={[s.copy, { flexShrink: 1 }]}>{fit.label}</Text>
+                <Text
+                  style={[s.name, { color: mint, flexShrink: 1 }]}
+                  accessibilityLabel={fit.score === undefined ? fit.reason : `${fit.score} / 100`}
+                >
+                  {fit.score ?? fit.reason}
+                </Text>
               </View>
-              <Text
-                style={[s.title, { fontSize: 25 }]}
-                accessibilityLabel={`${fit.score} out of 100`}
-              >
-                {fit.score}
-              </Text>
-            </View>
-          );
-        })}
-      {comparison && !comparison.today && !comparison.regular && (
-        <Text style={s.copy}>No comparison available yet.</Text>
-      )}
-      {!!fields.length && (
-        <View style={s.card}>
-          <Text style={s.name}>Training</Text>
-          {fields.map(([k, v]) => (
-            <View style={s.row} key={k}>
-              <Text style={[s.copy, { width: 90 }]}>{k}</Text>
-              <Text style={[s.copy, s.fill, { color: ink }]}>{v}</Text>
-            </View>
-          ))}
+            ))}
+          </View>
+        ) : (
+          <Text style={s.copy}>{t('No comparison available yet.')}</Text>
+        ))}
+      {hasDetails && (
+        <View style={{ gap: 8 }}>
+          <Pressable
+            accessibilityRole="button"
+            aria-expanded={expanded}
+            onPress={() => setExpanded(!expanded)}
+            style={[s.row, { minHeight: 44, gap: 6 }]}
+          >
+            <Text style={[s.buttonText, { color: mint }]}>
+              {t(expanded ? 'Hide details' : 'More details')}
+            </Text>
+            <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={mint} />
+          </Pressable>
+          {expanded && (
+            <>
+              {!!member.bio && <Text style={s.copy}>{member.bio}</Text>}
+              {!!member.next && (
+                <Text style={s.buttonText}>
+                  {t('Up next')} · {member.next}
+                </Text>
+              )}
+              {training.map((value, index) => (
+                <Text key={index} style={s.copy}>
+                  {value}
+                </Text>
+              ))}
+              {!!reasons.length && (
+                <View style={[s.card, { gap: 6 }]}>
+                  {reasons.map((fit) => (
+                    <Text key={fit.label} style={s.copy}>
+                      <Text style={s.buttonText}>{fit.label} · </Text>
+                      {fit.reason}
+                    </Text>
+                  ))}
+                </View>
+              )}
+            </>
+          )}
         </View>
       )}
-      {children}
-    </BottomSheet>
+    </>
   );
 }
 
-export function Gym({ exit, venueName }: { exit: () => void; venueName?: string }) {
+export function Gym({ venueName }: { venueName: string }) {
   const { s, ink, mint } = useTheme();
   const { demoFriends, setDemoFriend } = usePreview();
   const [pairing, setPairing] = useState<'choose' | 'scan' | 'show' | 'tap' | 'confirm'>();
@@ -332,18 +361,9 @@ export function Gym({ exit, venueName }: { exit: () => void; venueName?: string 
     <>
       <Miniature scene="Around" />
       <View>
-        <View style={s.row}>
-          <Text accessibilityRole="header" style={[s.title, s.fill]}>
-            {venueName ?? 'Demo gym'}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={exit}
-            style={{ minHeight: 48, justifyContent: 'center' }}
-          >
-            <Text style={[s.buttonText, { color: mint }]}>Exit demo</Text>
-          </Pressable>
-        </View>
+        <Text accessibilityRole="header" style={s.name}>
+          {venueName} · {demoPeople.length} here
+        </Text>
         <Roster demo members={demoPeople} onSelect={select} />
         <Pressable
           accessibilityRole="button"
@@ -371,7 +391,6 @@ export function Gym({ exit, venueName }: { exit: () => void; venueName?: string 
           <View style={[s.row, { paddingRight: 40 }]}>
             <Portrait person={selected} demo />
             <View style={s.fill}>
-              <Text style={s.label}>DEMO · SIMULATED PAIRING</Text>
               <Text style={s.name}>Add {selected.name} as a friend?</Text>
             </View>
           </View>
@@ -383,8 +402,8 @@ export function Gym({ exit, venueName }: { exit: () => void; venueName?: string 
             </>
           ) : pairing === 'tap' ? (
             <>
-              <Text style={s.copy}>On Android, one person shares and the other reads. This demo doesn’t use NFC hardware.</Text>
-              <Button title="Simulate tap" active onPress={() => setPairing('confirm')} />
+              <Text style={s.copy}>On Android, one person shares and the other reads.</Text>
+              <Button title="Continue" active onPress={() => setPairing('confirm')} />
             </>
           ) : pairing === 'confirm' ? (
             <Button
@@ -411,7 +430,7 @@ export function Gym({ exit, venueName }: { exit: () => void; venueName?: string 
                   quietZone={16}
                 />
               </View>
-              <Button title="Simulate scan" active onPress={() => setPairing('confirm')} />
+              <Button title="Continue" active onPress={() => setPairing('confirm')} />
             </>
           )}
           <Button
@@ -421,24 +440,23 @@ export function Gym({ exit, venueName }: { exit: () => void; venueName?: string 
         </BottomSheet>
       ) : (
         selected && (
-          <MemberSheet
-            demo
-            member={selected}
-            comparison={examples[selected.id]}
+          <BottomSheet
             close={() => select(undefined)}
+            footer={
+              demoFriends.includes(selected.id) ? (
+                <Text style={s.copy}>Already in your Circle</Text>
+              ) : (
+                <Button title="Add partner" active onPress={() => setPairing('choose')} />
+              )
+            }
           >
-            {demoFriends.includes(selected.id) ? (
-              <Text style={s.copy}>Already in your Circle · Demo</Text>
-            ) : (
-              <Button title="Add partner" active onPress={() => setPairing('choose')} />
-            )}
-          </MemberSheet>
+            <MemberProfile demo member={selected} comparison={examples[selected.id]} />
+          </BottomSheet>
         )
       )}
       {editing && (
         <BottomSheet close={() => edit(false)}>
           <Text style={s.title}>My availability</Text>
-          <Text style={s.copy}>Demo only · No one can see you</Text>
           {['Visible', ...Object.keys(labels)].map((mode) => {
             const active =
               mode === 'Visible'

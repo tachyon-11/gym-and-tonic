@@ -3,8 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AppState, Text, View } from 'react-native';
-import { circleFix, circleMobile, preciseCirclePermission } from './circleLocation';
-import { nearbyPrompt, nearbyVenues, pilotVenues, type Zone } from './circleVenues';
+import { circleFix, preciseCirclePermission } from './circleLocation';
+import { nearbyPrompt, nearbyVenues, type Zone } from './circleVenues';
 import { BottomSheet } from './Gym';
 import { Button, useTheme } from './ui';
 import { useLanguage } from './Language';
@@ -96,20 +96,19 @@ export function NearbyVenuePrompt({
             <Text style={[s.label, { color: mint }]}>{t('GYM NEARBY')}</Text>
           </View>
           <Text accessibilityRole="header" style={s.title}>{t('Ready for today?')}</Text>
-          <Text style={s.name}>{circleMobile ? venue.name : `(Demo) ${venue.name}`}</Text>
-          <Text style={s.copy}>{t('Opens a demo roster with fictional members.')}</Text>
+          <Text style={s.name}>{venue.name}</Text>
         </View>
         <Button
           active
           title="See who’s here"
           onPress={() => {
             dismiss();
-            router.navigate({ pathname: '/partners', params: { demo: '1', venue: venue.id } });
+            router.navigate({ pathname: '/partners', params: { venue: venue.id } });
           }}
         />
         <Button title="Not now" onPress={dismiss} />
       </BottomSheet>
     );
   };
-  return circleMobile ? <NearbyDetector render={render} /> : render(pilotVenues.slice(0, 1));
+  return <NearbyDetector render={render} />;
 }

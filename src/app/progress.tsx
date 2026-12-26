@@ -16,7 +16,6 @@ import { setLabel } from '../sets';
 import { Progress } from '../Training';
 import { Button, Choices, Field, useTheme, toggle } from '../ui';
 import {
-  exampleHistory,
   muscles,
   presets,
   progressRange,
@@ -216,11 +215,6 @@ export default function ProgressScreen() {
   const [metric, setMetric] = useState('Top weight');
   const [chartData, setChartData] = useState(false);
   const [logging, setLogging] = useState(false);
-  const [examples] = useState(exampleHistory);
-  const sample =
-    p.history.some((e) => e.date === 'Demo') &&
-    !p.runs?.length &&
-    !p.history.some((e) => e.date !== 'Demo');
   const today = new Date();
   const range = progressRange(period, today)!;
   const iso = (date: Date) => date.toLocaleDateString('sv-SE');
@@ -235,7 +229,7 @@ export default function ProgressScreen() {
   const title = typeof period === 'string' ? period : first === last ? first : `${first} – ${last}`;
   const valid = custom && progressRange(custom, today);
   const { buckets, volume, sets, distribution, unassigned } = weeklyStats(
-    sample ? examples : p.history,
+    p.history,
     range.start,
     range.end,
     p.runs,
@@ -385,9 +379,6 @@ export default function ProgressScreen() {
         </Modal>
       )}
       <View style={s.card}>
-        <View style={s.row}>
-          <Text style={[s.label, { color: mint }]}>{t(sample ? 'SAMPLE DATA' : 'YOUR LOG')}</Text>
-        </View>
         <View style={s.row}>
           {[
             [activeDays, 'Days'],

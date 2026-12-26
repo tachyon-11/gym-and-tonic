@@ -59,6 +59,7 @@ export type Panel =
 export type SessionDraft = { id: string; summarize: boolean; kind: 'workout' | 'run' };
 
 type Preview = {
+  demoMode: boolean;
   blocked: string[];
   hideBlocked: (id: string) => void;
   demoFriends: string[];

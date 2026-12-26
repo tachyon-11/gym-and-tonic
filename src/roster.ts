@@ -1,4 +1,5 @@
-import type { Member } from './LiveGymSession';
+import type { Comparison, Member } from './LiveGymSession';
+export type { Comparison } from './LiveGymSession';
 
 export const filters = ['Everyone', 'Alternates', 'Spotters', 'Partners'] as const;
 export type Filter = (typeof filters)[number];
@@ -42,9 +43,6 @@ export function availabilityGroups(people: Member[]) {
   }
   return Array.from(groups);
 }
-
-export type Fit = { score: number; reason: string };
-export type Comparison = { today: Fit | null; regular: Fit | null };
 
 // Recorded pilot scores for synthetic viewer Ari. A missing verdict is not a zero.
 export const examples: Record<string, Comparison> = {

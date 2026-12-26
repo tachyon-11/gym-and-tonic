@@ -2,21 +2,12 @@ import { useEffect, useState } from 'react';
 import { AppState, Pressable, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { tonicLoad, validPriorities } from './load';
-import { exampleHistory, muscles } from './stats';
+import { muscles } from './stats';
 import { usePreview } from './preview';
 import { useTonicRequest } from './Tonic';
 import { useLanguage } from './Language';
 import { Button, Choices, useTheme, toggle } from './ui';
 import type { Profile } from './session';
-
-function demo(now: Date) {
-  const runs = Array.from({ length: 6 }, (_, i) => {
-    const date = new Date(now);
-    date.setDate(date.getDate() - 7 * i);
-    return { date: date.toISOString(), effort: 6, km: 5, minutes: 30 + i };
-  });
-  return { history: exampleHistory(now), runs };
-}
 
 export function LoadCard() {
   const tonicRequest = useTonicRequest();
@@ -37,11 +28,9 @@ export function LoadCard() {
       subscription.remove();
     };
   }, []);
-  const sample =
-    p.history.length > 0 && p.history.every((e) => e.date === 'Demo') && !p.runs?.length;
   const now = new Date();
   const { current, week, goal, target, priorities, inputs, context, calibrating } = tonicLoad(
-    sample ? { ...p, ...demo(now) } : p,
+    p,
     now,
   );
   const { total, activeDays } = current;
@@ -87,13 +76,7 @@ export function LoadCard() {
       <View style={s.row}>
         <Text style={[s.label, s.fill, { color: mint }]}>{t('TONIC LOAD')}</Text>
         <Text style={s.label}>
-          {t(sample
-            ? 'SAMPLE WEEK'
-            : goal
-              ? 'SARVAM GOAL'
-              : calibrating
-                ? 'CALIBRATING'
-                : 'THIS WEEK')}
+          {t(goal ? 'SARVAM GOAL' : calibrating ? 'CALIBRATING' : 'THIS WEEK')}
         </Text>
       </View>
       <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'space-between' }]}>
@@ -137,17 +120,17 @@ export function LoadCard() {
       </Pressable>
       {expanded && (
         <>
-          <Text style={s.name}>{p.goal.trim() || p.goals.map(t).join(' · ') || t('Stay consistent')}</Text>
+          <Text style={s.name}>
+            {p.goal.trim() || p.goals.map(t).join(' · ') || t('Stay consistent')}
+          </Text>
           <Text style={s.copy}>
             Points reflect reps, relative weight or pace, and effort. They don’t measure recovery or
             safety.
           </Text>
           <Text style={s.copy}>
-            {sample
-              ? 'Log a workout to replace sample data.'
-              : calibrating
-                ? 'Provisional target. Log two active weeks to personalize it.'
-                : 'Your target uses completed weeks only.'}
+            {calibrating
+              ? 'Provisional target. Log two active weeks to personalize it.'
+              : 'Your target uses completed weeks only.'}
           </Text>
           {priorities.length ? (
             <>
@@ -174,8 +157,8 @@ export function LoadCard() {
           {!calibrating && (
             <>
               <Text style={s.copy}>
-                Share {sample ? 'sample' : 'four weeks of'} activity totals, written goal, tags,
-                focus and planned days with Sarvam. No contacts or notes.
+                Share four weeks of activity totals, written goal, tags, focus and planned days with
+                Sarvam. No contacts or notes.
               </Text>
               <Button
                 title={busy ? 'Thinking…' : 'Suggest weekly goal'}

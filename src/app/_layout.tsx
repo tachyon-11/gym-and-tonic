@@ -12,6 +12,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Miniature, Wordmark } from '../Brand';
+import { Feather } from '@expo/vector-icons';
+import { demoProfile } from '../demoProfile';
+import { circleMobile } from '../circleLocation';
 import { StatusBar } from 'expo-status-bar';
 import { Slot, router, usePathname } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -66,13 +69,39 @@ export default function Layout() {
   return (
     <LanguageProvider>
       <AccountGate>
-        {(account) => <App key={account?.uid ?? 'preview'} account={account} />}
+        {(account) => <AccountSession key={account?.uid ?? 'preview'} account={account} />}
       </AccountGate>
     </LanguageProvider>
   );
 }
 
-function App({ account }: { account?: Account }) {
+function AccountSession({ account }: { account?: Account }) {
+  const [demoMode, setDemoMode] = useState(false);
+  const { language } = useLanguage();
+  // Remount all drafts, partners and pending sync state at the mode boundary.
+  const app = (
+    <App
+      key={demoMode ? 'demo' : 'personal'}
+      account={demoMode ? undefined : account}
+      signedIn={!!account}
+      demoMode={demoMode}
+      toggleDemo={() => setDemoMode(!demoMode)}
+    />
+  );
+  return demoMode ? <LanguageProvider temporary={language}>{app}</LanguageProvider> : app;
+}
+
+function App({
+  account,
+  signedIn,
+  demoMode,
+  toggleDemo,
+}: {
+  account?: Account;
+  signedIn: boolean;
+  demoMode: boolean;
+  toggleDemo: () => void;
+}) {
   const { t } = useLanguage();
   const tonicRequest = useTonicRequest();
   const { width } = useWindowDimensions();
@@ -81,13 +110,17 @@ function App({ account }: { account?: Account }) {
   const inTrain = training.some(([, url]) => path === url);
   const currentTab = inTrain ? '/train' : path === '/partners' ? '/' : path;
   const title = path === '/profile' ? 'Profile' : tabs.find(([, url]) => url === currentTab)?.[0];
-  const [saved, setSaved] = useState(sample);
-  const [p, setProfile] = useState(sample);
+  const [saved, setSaved] = useState<Profile>(() =>
+    demoMode ? demoProfile() : { ...sample, name: account?.name || 'Member', history: [] },
+  );
+  const [p, setProfile] = useState(saved);
   const scheme = useColorScheme();
   const dark = p.appearance === 'Dark' || (p.appearance !== 'Light' && scheme !== 'light');
   const theme = dark ? darkTheme : lightTheme;
   const { s, mint, surface, line, muted } = theme;
-  const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'failed'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'failed'>(
+    demoMode ? 'ready' : 'loading',
+  );
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [voiceBusy, setVoiceBusy] = useState(false);
@@ -113,7 +146,7 @@ function App({ account }: { account?: Account }) {
       const input = summaryInput(session, saved.history);
       const { reply } = await tonicRequest('summary', JSON.stringify(input));
       const text = shortSummary(reply, input.oneLine);
-      await AsyncStorage.setItem(key, text);
+      if (!demoMode) await AsyncStorage.setItem(key, text);
       setSummaries((current) => ({ ...current, [key]: { text } }));
     } catch {
       setSummaries((current) => ({
@@ -124,6 +157,7 @@ function App({ account }: { account?: Account }) {
   }
   const dirty = saved !== p;
   useEffect(() => {
+    if (demoMode) return;
     AsyncStorage.getItem(storageKey)
       .then((raw) => {
         const profile: Profile = raw
@@ -143,7 +177,19 @@ function App({ account }: { account?: Account }) {
                 split: 'Not set',
                 experience: 'Beginner',
               }
-            : sample;
+            : {
+                ...sample,
+                name: 'Member',
+                history: [],
+                goal: '',
+                goals: [],
+                days: [],
+                time: '',
+                equipment: '',
+                split: 'Not set',
+              };
+        // Old browser previews stored seeded records alongside user-created lifts.
+        if (!account) profile.history = profile.history.filter((entry) => entry.date !== 'Demo');
         setSaved(profile);
         setProfile(profile);
         setStatus('ready');
@@ -152,7 +198,7 @@ function App({ account }: { account?: Account }) {
         setStatus('failed');
         setError('Could not read local profile. Check storage and reload.');
       });
-  }, [account, storageKey]);
+  }, [account, storageKey, demoMode]);
   const [synced, setSynced] = useState(-1);
   useEffect(() => {
     const listener = AppState.addEventListener('change', (value) => {
@@ -242,7 +288,7 @@ function App({ account }: { account?: Account }) {
     setNotice('');
     try {
       if (account && draft) next = queueSession(next, draft.id);
-      await AsyncStorage.setItem(storageKey, JSON.stringify(next));
+      if (!demoMode) await AsyncStorage.setItem(storageKey, JSON.stringify(next));
       setSaved(next);
       setProfile(next);
       if (draft) {
@@ -294,6 +340,7 @@ function App({ account }: { account?: Account }) {
           p,
           saved,
           token: account?.token,
+          demoMode,
           demoFriends,
           blocked,
           hideBlocked: (id) => setBlocked((ids) => [...ids, id]),
@@ -335,6 +382,20 @@ function App({ account }: { account?: Account }) {
                   <Text accessibilityRole="header" style={[s.title, s.fill]}>
                     {title && t(title)}
                   </Text>
+                )}
+                {title === 'Around' && (
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={t('Demo mode')}
+                    aria-checked={demoMode}
+                    aria-disabled={dirty || voiceBusy || status !== 'ready'}
+                    disabled={dirty || voiceBusy || status !== 'ready'}
+                    onPress={toggleDemo}
+                    style={[s.row, { minHeight: 48, gap: 6, maxWidth: '44%' }]}
+                  >
+                    <Feather name={demoMode ? 'check-square' : 'square'} size={17} color={mint} />
+                    <Text style={[s.copy, { flexShrink: 1, color: mint }]}>{t('Demo mode')}</Text>
+                  </Pressable>
                 )}
                 <Pressable
                   accessibilityRole="button"
@@ -452,7 +513,7 @@ function App({ account }: { account?: Account }) {
                         onPress={() => router.navigate('/')}
                       />
                     )}
-                    {account && (
+                    {signedIn && (
                       <View style={[s.fill, { minWidth: 58, paddingVertical: 6 }]}>
                         <VoiceLog
                           onBusy={setVoiceBusy}
@@ -559,10 +620,18 @@ function App({ account }: { account?: Account }) {
                 </View>
               )}
             </View>
-            <NearbyVenuePrompt
-              eligible={!panel && !pendingSession && status === 'ready' && tabs.some(([, tab]) => tab === path)}
-              storageKey={`${storageKey}.nearby-dismissed`}
-            />
+            {!demoMode && circleMobile && (
+              <NearbyVenuePrompt
+                eligible={
+                  !panel &&
+                  !pendingSession &&
+                  !dirty &&
+                  status === 'ready' &&
+                  tabs.some(([, tab]) => tab === path)
+                }
+                storageKey={`${storageKey}.nearby-dismissed`}
+              />
+            )}
             {panel && <Sheet key={panel.title} {...panel} close={() => setPanel(undefined)} />}
           </View>
         </SafeAreaView>

@@ -1,7 +1,8 @@
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Image, Text, View } from 'react-native';
 import { circleBase } from './backend';
+import { pilotVenues, type Zone } from './circleVenues';
 import { LiveGym } from './LiveGym';
 import { Gym, Portrait } from './Gym';
 import { demoPeople } from './roster';
@@ -10,16 +11,15 @@ import { usePreview } from './preview';
 import { useLanguage } from './Language';
 import { Button, useTheme } from './ui';
 
-export function Social({ circle = false }: { circle?: boolean }) {
+export function Social({ circle = false, venue }: { circle?: boolean; venue?: Zone }) {
   const { t } = useLanguage();
   const { s } = useTheme();
-  const { p, token, demoFriends, setDemoFriend, blocked, hideBlocked } = usePreview();
+  const { p, token, demoMode, demoFriends, setDemoFriend, blocked, hideBlocked } = usePreview();
   const [partners, setPartners] = useState<Partner[]>();
   const revision = useRef(0);
   const [selected, select] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [demo, setDemo] = useState(false);
   const reload = useCallback(() => {
     if (!token || !circleBase) return;
     const request = ++revision.current;
@@ -61,13 +61,12 @@ export function Social({ circle = false }: { circle?: boolean }) {
   }
 
   if (!circle) {
-    if (demo) return <Gym exit={() => setDemo(false)} />;
+    if (demoMode) return <Gym venueName={pilotVenues[0].name} />;
     return (
       <LiveGym
         p={p}
         token={token}
-        onDemo={() => setDemo(true)}
-        onNearbyPreview={(venue) => router.navigate({pathname:'/partners',params:{demo:'1',venue:venue.id}})}
+        initialVenue={venue}
         onPartnersChanged={reload}
         partners={partners}
         blocked={blocked}
@@ -86,7 +85,6 @@ export function Social({ circle = false }: { circle?: boolean }) {
             <Portrait person={person} demo />
             <View style={s.fill}>
               <Text style={s.name}>{person.name}</Text>
-              <Text style={s.label}>DEMO</Text>
             </View>
             <Button
               title="Remove"
@@ -95,11 +93,15 @@ export function Social({ circle = false }: { circle?: boolean }) {
             />
           </View>
         ))}
-      {!token && demoFriends.length ? null : !token || !circleBase ? (
+      {demoMode ? (
+        !demoFriends.length && <Text style={s.copy}>{t('No partners yet.')}</Text>
+      ) : !token || !circleBase ? (
         <Text style={s.copy}>
-          {t(!token
-            ? 'Sign in on Android to connect at the gym.'
-            : 'Partner pairing isn’t configured for this build.')}
+          {t(
+            !token
+              ? 'Sign in on Android to connect at the gym.'
+              : 'Partner pairing isn’t configured for this build.',
+          )}
         </Text>
       ) : error ? (
         <>
@@ -107,15 +109,13 @@ export function Social({ circle = false }: { circle?: boolean }) {
             {error}
           </Text>
           <Button title="Retry" onPress={reload} />
-          <Button
-            title="Explore demo gym"
-            onPress={() => router.navigate({ pathname: '/partners', params: { demo: '1' } })}
-          />
         </>
       ) : !partners ? (
         <Text style={s.copy}>{t('Loading…')}</Text>
       ) : !partners.length ? (
-        <Text style={s.copy}>{t('When you’re both visible at the gym, scan a QR code to connect.')}</Text>
+        <Text style={s.copy}>
+          {t('When you’re both visible at the gym, scan a QR code to connect.')}
+        </Text>
       ) : (
         partners.map(({ id, name, photo }) => (
           <View key={id} style={s.card}>
