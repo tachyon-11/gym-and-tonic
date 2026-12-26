@@ -32,18 +32,18 @@ function makeTheme(dark: boolean) {
       overflow: 'hidden',
     },
     body: { paddingHorizontal: 20, paddingVertical: 8, gap: 16 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    wrap: { flexDirection: 'row', gap: 7, flexWrap: 'wrap' },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    wrap: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
     fill: { flex: 1, minWidth: 0 },
     card: {
-      paddingVertical: 14,
+      paddingVertical: 16,
       gap: 12,
       borderTopColor: line,
       borderTopWidth: StyleSheet.hairlineWidth,
     },
-    title: { fontSize: 23, fontWeight: '600', color: ink },
-    name: { fontSize: 17, fontWeight: '600', color: ink },
-    label: { fontSize: 12, fontWeight: '600', letterSpacing: 0.6, color: muted },
+    title: { fontSize: 24, lineHeight: 30, fontWeight: '600', color: ink },
+    name: { fontSize: 18, lineHeight: 24, fontWeight: '600', color: ink },
+    label: { fontSize: 12, lineHeight: 16, fontWeight: '600', letterSpacing: 0.6, color: muted },
     copy: { fontSize: 14, color: muted, lineHeight: 20 },
     avatar: {
       height: 70,
@@ -86,6 +86,7 @@ export function Button({
   icon,
   onPress,
   active = false,
+  outlined = false,
   selected,
   disabled = false,
   translateTitle = true,
@@ -95,6 +96,7 @@ export function Button({
   icon?: ComponentProps<typeof Feather>['name'];
   onPress: () => void;
   active?: boolean;
+  outlined?: boolean;
   selected?: boolean;
   disabled?: boolean;
   translateTitle?: boolean;
@@ -118,7 +120,7 @@ export function Button({
       style={({ pressed }) => [
         s.button,
         icon && { flexDirection: 'row', gap: 8, minHeight: 48 },
-        { borderWidth: 1, borderColor: selected && !disabled ? mint : 'transparent' },
+        { borderWidth: 1, borderColor: (selected || outlined) && !disabled ? mint : 'transparent' },
         (selected || (hovered && !active)) && { backgroundColor: tint },
         active && { backgroundColor: mint },
         disabled && { backgroundColor: inset },

@@ -155,44 +155,44 @@ export function Roster({
   hidden?: string[];
 }) {
   const { s, mint, muted, inset } = useTheme();
+  const { t } = useLanguage();
   const [filter, setFilter] = useState<Filter>('Everyone');
   const people = filterRoster(members, filter, hidden);
   return (
     <View>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 8, flexGrow: 1 }}
-      >
+      <View accessibilityRole="tablist" style={s.wrap}>
         {filters.map((label) => (
           <Pressable
             key={label}
             accessibilityRole="tab"
-            accessibilityState={{ selected: label === filter }}
+            aria-selected={label === filter}
             onPress={() => setFilter(label)}
-            style={[
+            style={({ pressed }) => [
               {
-                paddingHorizontal: 5,
+                paddingHorizontal: 4,
                 flexGrow: 1,
                 minHeight: 44,
+                minWidth: 44,
+                maxWidth: '100%',
                 alignItems: 'center',
                 justifyContent: 'center',
                 borderBottomWidth: 2,
                 borderBottomColor: filter === label ? mint : 'transparent',
               },
+              pressed && { backgroundColor: inset },
             ]}
           >
-            <Text style={[s.buttonText, { fontSize: 14, color: filter === label ? mint : muted }]}>
-              {label === 'Everyone' ? 'All' : label}
+            <Text style={[s.buttonText, { color: filter === label ? mint : muted }]}>
+              {t(label === 'Everyone' ? 'All' : label === 'Alternates' ? 'Take turns' : label)}
             </Text>
           </Pressable>
         ))}
-      </ScrollView>
+      </View>
       {availabilityGroups(people).map(([heading, group]) => (
         <View key={heading} style={{ marginTop: 16 }}>
-          <View style={[s.row, { marginBottom: 6 }]}>
-            <Text accessibilityRole="header" style={[s.name, s.fill, { color: mint }]}>
-              {heading}
+          <View style={[s.row, { marginBottom: 4 }]}>
+            <Text accessibilityRole="header" aria-level={2} style={[s.name, s.fill, { color: mint }]}>
+              {heading.split(' · ').map(t).join(' · ')}
             </Text>
             <Text style={s.copy}>{group.length}</Text>
           </View>
@@ -212,8 +212,8 @@ export function Roster({
               ]}
             >
               <Portrait person={person} demo={demo} />
-              <View style={[s.fill, { gap: 3 }]}>
-                <Text style={[s.name, { fontSize: 15 }]}>
+              <View style={[s.fill, { gap: 4 }]}>
+                <Text style={s.buttonText}>
                   {person.name}
                   {partners?.some((p) => p.id === person.id) ? ' · Training partner' : ''}
                 </Text>
@@ -267,8 +267,7 @@ export function MemberProfile({
     const fit = comparison?.[key];
     return fit ? [{ ...fit, label: t(key === 'today' ? 'Today' : 'Regular partner') }] : [];
   });
-  const reasons = fits.filter((fit) => fit.reason && fit.score !== undefined);
-  const hasDetails = !!(member.bio || member.next || training.length || reasons.length);
+  const hasDetails = !!(member.bio || member.next || training.length);
   return (
     <>
       <View style={[s.row, { paddingRight: demo ? 36 : 0, gap: 12 }]}>
@@ -287,16 +286,19 @@ export function MemberProfile({
       )}
       {comparison &&
         (fits.length ? (
-          <View style={[s.wrap, { columnGap: 24, marginTop: 4 }]}>
+          <View style={{ gap: 8 }}>
+            {demo && <Text style={s.label}>{t('Demo estimates')}</Text>}
             {fits.map((fit) => (
-              <View key={fit.label} style={[s.row, { gap: 6, flexShrink: 1 }]}>
-                <Text style={[s.copy, { flexShrink: 1 }]}>{fit.label}</Text>
-                <Text
-                  style={[s.name, { color: mint, flexShrink: 1 }]}
-                  accessibilityLabel={fit.score === undefined ? fit.reason : `${fit.score} / 100`}
-                >
-                  {fit.score ?? fit.reason}
-                </Text>
+              <View key={fit.label}>
+                <View style={s.row}>
+                  <Text style={[s.buttonText, s.fill]}>{fit.label}</Text>
+                  {fit.score !== undefined && (
+                    <Text style={[s.buttonText, { color: mint, fontVariant: ['tabular-nums'] }]}>
+                      {fit.score}/100
+                    </Text>
+                  )}
+                </View>
+                {!!fit.reason && <Text style={s.copy}>{t(fit.reason)}</Text>}
               </View>
             ))}
           </View>
@@ -329,16 +331,6 @@ export function MemberProfile({
                   {value}
                 </Text>
               ))}
-              {!!reasons.length && (
-                <View style={[s.card, { gap: 6 }]}>
-                  {reasons.map((fit) => (
-                    <Text key={fit.label} style={s.copy}>
-                      <Text style={s.buttonText}>{fit.label} · </Text>
-                      {fit.reason}
-                    </Text>
-                  ))}
-                </View>
-              )}
             </>
           )}
         </View>
@@ -347,8 +339,9 @@ export function MemberProfile({
   );
 }
 
-export function Gym({ venueName }: { venueName: string }) {
-  const { s, ink, mint } = useTheme();
+export function Gym({ venueName, findPeople = false }: { venueName: string; findPeople?: boolean }) {
+  const { s, ink, mint, inset } = useTheme();
+  const { t } = useLanguage();
   const { demoFriends, setDemoFriend } = usePreview();
   const [pairing, setPairing] = useState<'choose' | 'scan' | 'show' | 'tap' | 'confirm'>();
   const [selected, select] = useState<Member>();
@@ -359,22 +352,25 @@ export function Gym({ venueName }: { venueName: string }) {
   const [next, setNext] = useState('');
   return (
     <>
-      <Miniature scene="Around" />
+      {!findPeople && <Miniature scene="Around" />}
       <View>
         <Text accessibilityRole="header" style={s.name}>
           {venueName} · {demoPeople.length} here
         </Text>
-        <Roster demo members={demoPeople} onSelect={select} />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="My availability"
+          accessibilityLabel={`${t('My availability')} · ${t(visible ? status(modes) : 'Hidden')}`}
           onPress={() => edit(true)}
-          style={[s.row, { minHeight: 52, marginTop: 12 }]}
+          style={({ pressed }) => [
+            s.row,
+            { minHeight: 44, marginVertical: 4, paddingHorizontal: 8, borderRadius: 12, backgroundColor: inset },
+            pressed && { opacity: 0.78 },
+          ]}
         >
-          <Text style={s.copy}>My availability</Text>
-          <View style={[s.button, s.row, { marginLeft: 'auto', flexShrink: 1 }]}>
+          <Text style={[s.buttonText, s.fill]}>{t('My availability')}</Text>
+          <View style={[s.row, { flexShrink: 1 }]}>
             <Text style={[s.buttonText, { color: mint, flexShrink: 1 }]}>
-              {visible ? status(modes) : 'You’re invisible'}
+              {t(visible ? status(modes) : 'Hidden')}
             </Text>
             <Feather name="chevron-down" size={17} color={mint} />
           </View>
@@ -385,6 +381,10 @@ export function Gym({ venueName }: { venueName: string }) {
         {visible && !modes.includes('Solo') && !!next.trim() && (
           <Text style={s.copy}>Up next · {next.trim()}</Text>
         )}
+        {findPeople && (
+          <Text style={s.copy}>{t('Choose a profile to practise adding a partner.')}</Text>
+        )}
+        <Roster demo members={demoPeople} onSelect={select} />
       </View>
       {selected && pairing ? (
         <BottomSheet key={pairing} close={() => setPairing(undefined)}>
@@ -456,7 +456,7 @@ export function Gym({ venueName }: { venueName: string }) {
       )}
       {editing && (
         <BottomSheet close={() => edit(false)}>
-          <Text style={s.title}>My availability</Text>
+          <Text style={s.title}>{t('My availability')}</Text>
           {['Visible', ...Object.keys(labels)].map((mode) => {
             const active =
               mode === 'Visible'

@@ -3,9 +3,10 @@
 ## Expo integration branch: Android test build
 
 The main tabs are Around, Circle, Train and Progress. Around groups people by
-availability. Circle lists partners; Add partner opens Around for in-person
-pairing. Train has Overview (Tonic Load, coach and recent sessions), Routines
-and History. Routines also includes full history. The avatar
+availability, with your visibility shown above the roster. Circle lists
+partners; Find a partner nearby opens discovery in Around. Open a profile
+there to add a partner in person. Train has Overview (Tonic Load, coach and
+recent sessions), Routines and History. Routines also includes full history. The avatar
 opens Profile. Android uses the hosted Firebase-authenticated Azure service
 for hold-to-record, coach, recaps, equipment and suggestions. No local proxy
 or personal Sarvam key is needed. Live discovery requires an explicit foreground visit in the 100 m Hill Ridge

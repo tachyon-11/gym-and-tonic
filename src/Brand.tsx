@@ -9,13 +9,14 @@ const artwork = {
 };
 
 export function Miniature({ scene }: { scene: keyof typeof artwork }) {
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
+  const maxHeight = scene === 'Around' ? (width < 360 ? 80 : 104) : scene === 'Circle' ? 150 : 96;
   return (
     <Image
       source={artwork[scene]}
       accessible={false}
       resizeMode="contain"
-      style={{ width: '100%', height: Math.min(height * 0.19, scene === 'Progress' ? 110 : 150) }}
+      style={{ width: '100%', height: Math.min(height * 0.19, maxHeight) }}
     />
   );
 }

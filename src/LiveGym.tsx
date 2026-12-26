@@ -34,8 +34,8 @@ type Props = {
 };
 
 export function LiveGym({
-  p, token, initialVenue, onPartnersChanged, partners, blocked = [], workoutNearby = false,
-}: Props & { workoutNearby?: boolean }) {
+  p, token, initialVenue, onPartnersChanged, partners, blocked = [], workoutNearby = false, findPeople = false,
+}: Props & { workoutNearby?: boolean; findPeople?: boolean }) {
   const { t } = useLanguage();
   const { s, mint, muted } = useTheme();
   const session = useRef<LiveSession | null>(null);
@@ -169,7 +169,7 @@ export function LiveGym({
 
   return (
     <>
-      {!workoutNearby && <Miniature scene="Around" />}
+      {!workoutNearby && !findPeople && <Miniature scene="Around" />}
       {!workoutNearby && anywhere && <Text style={s.name}>{t('Nearby people')}</Text>}
       {phase === 'off' && !venue && !anywhere && (
         <>

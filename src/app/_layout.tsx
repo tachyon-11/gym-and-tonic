@@ -117,7 +117,7 @@ function App({
   const scheme = useColorScheme();
   const dark = p.appearance === 'Dark' || (p.appearance !== 'Light' && scheme !== 'light');
   const theme = dark ? darkTheme : lightTheme;
-  const { s, mint, surface, line, muted } = theme;
+  const { s, mint, surface, line, muted, tint } = theme;
   const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'failed'>(
     demoMode ? 'ready' : 'loading',
   );
@@ -436,6 +436,7 @@ function App({
                   {title &&
                     title !== 'Profile' &&
                     title !== 'Around' &&
+                    title !== 'Progress' &&
                     (!inTrain || path === '/train') && <Miniature scene={title} />}
                   {inTrain && (
                     <View
@@ -490,6 +491,7 @@ function App({
               {!dirty &&
                 !panel &&
                 status === 'ready' &&
+                (signedIn || path === '/train') &&
                 (!account ||
                   p.setupDone ||
                   p.history.length > 0 ||
@@ -503,15 +505,8 @@ function App({
                           active
                           onPress={() => open('Start workout')}
                         />
-                        <Button title="Log session" onPress={() => open('Log session')} />
+                        <Button title="Log session" outlined onPress={() => open('Log session')} />
                       </>
-                    )}
-                    {!voiceBusy && path === '/circle' && (
-                      <Button
-                        title="+  Add partner"
-                        accessibilityLabel="Add partner"
-                        onPress={() => router.navigate('/')}
-                      />
                     )}
                     {signedIn && (
                       <View style={[s.fill, { minWidth: 58, paddingVertical: 6 }]}>
@@ -602,16 +597,20 @@ function App({
                         aria-selected={selected}
                         style={({ pressed }) => [
                           s.fill,
-                          { alignItems: 'center', gap: 4, minHeight: 48 },
+                          { alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 48 },
                           pressed && { opacity: 0.72 },
                         ]}
                         onPress={() => router.navigate(url)}
                       >
-                        <Image
-                          source={selected ? active : outline}
-                          style={{ width: 27, height: 27, tintColor: dark ? color : undefined }}
-                        />
-                        <Text style={{ fontSize: 12, color, fontWeight: selected ? '700' : '400' }}>
+                        <View style={{ width: 40, height: 28, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? tint : undefined }}>
+                          <Image
+                            accessible={false}
+                            source={selected ? active : outline}
+                            resizeMode="contain"
+                            style={{ width: 24, height: 24, tintColor: dark ? color : undefined }}
+                          />
+                        </View>
+                        <Text style={[s.label, { color, letterSpacing: 0, textAlign: 'center', fontWeight: selected ? '700' : '400' }]}>
                           {t(title)}
                         </Text>
                       </Pressable>

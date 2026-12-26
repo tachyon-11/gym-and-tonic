@@ -1,7 +1,8 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Image, Text, View } from 'react-native';
 import { circleBase } from './backend';
+import { circleMobile } from './circleLocation';
 import { pilotVenues, type Zone } from './circleVenues';
 import { LiveGym } from './LiveGym';
 import { Gym, Portrait } from './Gym';
@@ -11,10 +12,11 @@ import { usePreview } from './preview';
 import { useLanguage } from './Language';
 import { Button, useTheme } from './ui';
 
-export function Social({ circle = false, venue }: { circle?: boolean; venue?: Zone }) {
+export function Social({ circle = false, venue, findPeople = false }: { circle?: boolean; venue?: Zone; findPeople?: boolean }) {
   const { t } = useLanguage();
   const { s } = useTheme();
   const { p, token, demoMode, demoFriends, setDemoFriend, blocked, hideBlocked } = usePreview();
+  const canDiscover = !!token && circleMobile;
   const [partners, setPartners] = useState<Partner[]>();
   const revision = useRef(0);
   const [selected, select] = useState('');
@@ -61,7 +63,7 @@ export function Social({ circle = false, venue }: { circle?: boolean; venue?: Zo
   }
 
   if (!circle) {
-    if (demoMode) return <Gym venueName={pilotVenues[0].name} />;
+    if (demoMode) return <Gym venueName={pilotVenues[0].name} findPeople={findPeople} />;
     return (
       <LiveGym
         p={p}
@@ -70,9 +72,18 @@ export function Social({ circle = false, venue }: { circle?: boolean; venue?: Zo
         onPartnersChanged={reload}
         partners={partners}
         blocked={blocked}
+        findPeople={findPeople}
       />
     );
   }
+  const findButton = (
+    <Button
+      title="Find a partner nearby"
+      icon="search"
+      active
+      onPress={() => router.navigate({ pathname: '/', params: { find: '1' } })}
+    />
+  );
   return (
     <>
       <Text accessibilityRole="header" style={s.name}>
@@ -94,15 +105,21 @@ export function Social({ circle = false, venue }: { circle?: boolean; venue?: Zo
           </View>
         ))}
       {demoMode ? (
-        !demoFriends.length && <Text style={s.copy}>{t('No partners yet.')}</Text>
-      ) : !token || !circleBase ? (
-        <Text style={s.copy}>
-          {t(
-            !token
-              ? 'Sign in on Android to connect at the gym.'
-              : 'Partner pairing isn’t configured for this build.',
+        <>
+          {!demoFriends.length && (
+            <Text style={s.copy}>{t('No partners yet. Open a demo profile in Around to practise connecting.')}</Text>
           )}
-        </Text>
+          {findButton}
+        </>
+      ) : !canDiscover || !circleBase ? (
+        <>
+          <Text style={s.copy}>
+            {t(!canDiscover
+              ? 'Sign in on Android to connect at the gym. To try it here, turn on Demo mode in Around.'
+              : 'Partner pairing isn’t configured for this build.')}
+          </Text>
+          {!canDiscover && <Button title="Open Around" onPress={() => router.navigate('/')} />}
+        </>
       ) : error ? (
         <>
           <Text accessibilityRole="alert" style={s.error}>
@@ -113,9 +130,12 @@ export function Social({ circle = false, venue }: { circle?: boolean; venue?: Zo
       ) : !partners ? (
         <Text style={s.copy}>{t('Loading…')}</Text>
       ) : !partners.length ? (
-        <Text style={s.copy}>
-          {t('When you’re both visible at the gym, scan a QR code to connect.')}
-        </Text>
+        <>
+          <Text style={s.copy}>
+            {t('When you’re both visible at the gym, scan a QR code to connect.')}
+          </Text>
+          {findButton}
+        </>
       ) : (
         partners.map(({ id, name, photo }) => (
           <View key={id} style={s.card}>
@@ -144,6 +164,7 @@ export function Social({ circle = false, venue }: { circle?: boolean; venue?: Zo
           </View>
         ))
       )}
+      {!demoMode && canDiscover && !!circleBase && !error && !!partners?.length && findButton}
     </>
   );
 }

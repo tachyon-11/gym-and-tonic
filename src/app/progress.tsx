@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { Miniature } from '../Brand';
 import Svg, { Circle, G, Line, Polygon, Polyline, Text as Label } from 'react-native-svg';
 import { usePreview } from '../preview';
 import { setLabel } from '../sets';
@@ -140,7 +141,7 @@ function Trend({ series, first, last }: { series: Series[]; first: string; last:
         <G key={y}>
           <Line x1={left} x2={312} y1={y} y2={y} stroke={line} strokeDasharray="4 4" />
           {compare && (max !== min || y === 72) && (
-            <Label x={46} y={y + 4} textAnchor="end" fontSize={11} fill={muted}>
+            <Label x={46} y={y + 4} textAnchor="end" fontSize={12} fill={muted}>
               {Number((max - ((y - 24) * (max - min)) / 96).toFixed(1))}
             </Label>
           )}
@@ -180,7 +181,7 @@ function Trend({ series, first, last }: { series: Series[]; first: string; last:
                     x={Math.max(24, Math.min(296, x))}
                     y={y - 10}
                     textAnchor="middle"
-                    fontSize={11}
+                    fontSize={12}
                     fill={ink}
                   >
                     {Number(v.toFixed(1))}
@@ -189,10 +190,10 @@ function Trend({ series, first, last }: { series: Series[]; first: string; last:
           </G>
         );
       })}
-      <Label x={left} y={148} fontSize={11} fill={muted}>
+      <Label x={left} y={148} fontSize={12} fill={muted}>
         {first}
       </Label>
-      <Label x={315} y={148} textAnchor="end" fontSize={11} fill={muted}>
+      <Label x={315} y={148} textAnchor="end" fontSize={12} fill={muted}>
         {last}
       </Label>
     </Svg>
@@ -264,7 +265,7 @@ export default function ProgressScreen() {
   return (
     <>
       <View style={s.row}>
-        <Text style={[s.name, s.fill]}>{t('CONSISTENCY')}</Text>
+        <Text accessibilityRole="header" aria-level={2} style={[s.name, s.fill]}>{t('CONSISTENCY')}</Text>
         <Pressable
           ref={trigger}
           accessibilityRole="button"
@@ -276,7 +277,7 @@ export default function ProgressScreen() {
               setAnchor({ top: y + h + 4, right: width - x - w });
             });
           }}
-          style={[s.row, { minHeight: 44, gap: 5, maxWidth: '60%' }]}
+          style={[s.row, { minHeight: 44, maxWidth: '60%' }]}
         >
           <Text style={[s.buttonText, { color: mint, flexShrink: 1, textAlign: 'right' }]}>
             {title}
@@ -379,14 +380,14 @@ export default function ProgressScreen() {
         </Modal>
       )}
       <View style={s.card}>
-        <View style={s.row}>
+        <View style={[s.row, { flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }]}>
           {[
             [activeDays, 'Days'],
             [sets.length, 'Sets'],
             [Number(volume.toFixed(1)).toLocaleString(), 'Volume · kg × reps'],
           ].map(([n, title]) => (
             <View key={title} style={{ flexGrow: 1 }}>
-              <Text style={s.name}>{n}</Text>
+              <Text style={[s.name, { fontVariant: ['tabular-nums'] }]}>{n}</Text>
               <Text style={s.copy}>{t(String(title))}</Text>
             </View>
           ))}
@@ -452,6 +453,7 @@ export default function ProgressScreen() {
       <View style={s.card}>
         {!!sets.length && (
           <Button
+            icon="list"
             title={chartData ? 'Hide chart data' : 'View chart data'}
             onPress={() => setChartData(!chartData)}
           />
@@ -596,6 +598,7 @@ export default function ProgressScreen() {
         />
       )}
       {logging && <Progress p={p} update={update} />}
+      <Miniature scene="Progress" />
     </>
   );
 }
