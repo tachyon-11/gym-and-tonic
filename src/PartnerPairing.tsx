@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { post, VisitError, type Pairing } from './LiveGymSession';
+import { circleNfc } from './circleNfc';
 import { Button, useTheme } from './ui';
 
 export function PartnerPairing({
@@ -14,7 +15,8 @@ export function PartnerPairing({
 }) {
   const { s } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
-  const [mode, setMode] = useState<'closed' | 'choose' | 'scan'>('closed');
+  const [mode, setMode] = useState<'closed' | 'choose' | 'scan' | 'tap' | 'tap-read'>('closed');
+  const [sharing, setSharing] = useState(false);
   const [pair, setPair] = useState<Pairing>();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -43,6 +45,7 @@ export function PartnerPairing({
   const close = useCallback(() => {
     cancel();
     setMode('closed');
+    setSharing(false);
     setPair(undefined);
     setMessage('');
     setBusy(false);
@@ -68,6 +71,7 @@ export function PartnerPairing({
           current.current = undefined;
           setPair(undefined);
           setMode('closed');
+          setSharing(false);
           setMessage('Training partner added.');
           onConnected();
         } else {
@@ -110,6 +114,44 @@ export function PartnerPairing({
     };
   }, [pair, close, send, onConnected]);
 
+  const readTap = mode === 'tap-read' && !pair;
+  const tapCode = sharing && !pair?.other ? pair?.code : undefined;
+  const tapExpiry = tapCode ? pair?.expires : undefined;
+  useEffect(() => {
+    const nfc = circleNfc;
+    if (!nfc || (!readTap && !tapCode)) return;
+    let stopped = false;
+    const subscription = readTap
+      ? nfc.addListener('onCode', ({ code }) => {
+          if (!stopped) void send('scan', code);
+        })
+      : undefined;
+    const readError = readTap
+      ? nfc.addListener('onReadError', () => {
+          if (!stopped) setMessage('Tap again or use QR.');
+        })
+      : undefined;
+    const start = tapCode && tapExpiry
+      ? nfc.share(tapCode, Math.min(60000, Math.max(0, tapExpiry - Date.now())))
+      : nfc.read();
+    const timeout = readTap ? setTimeout(() => {
+      close();
+      setMessage('No tap received. Try again or use QR.');
+    }, 60000) : undefined;
+    void start.catch((error: unknown) => {
+      if (stopped) return;
+      close();
+      setMessage(error instanceof Error ? error.message : 'NFC unavailable. Use QR instead.');
+    });
+    return () => {
+      stopped = true;
+      clearTimeout(timeout);
+      subscription?.remove();
+      readError?.remove();
+      void nfc.stop().catch(() => console.warn('Could not stop NFC pairing.'));
+    };
+  }, [readTap, tapCode, tapExpiry, close, send]);
+
   async function scan() {
     const attempt = generation.current;
     try {
@@ -145,6 +187,8 @@ export function PartnerPairing({
               </View>
               {pair.confirmed ? (
                 <Text style={s.copy}>Waiting for confirmation…</Text>
+              ) : sharing ? (
+                <Text style={s.copy}>Ask your partner to select Read a tap, then hold the backs of your unlocked phones together.</Text>
               ) : (
                 <Button
                   title="Add partner"
@@ -162,6 +206,21 @@ export function PartnerPairing({
           <Text style={s.copy}>
             Expires in {Math.max(0, Math.ceil((pair.expires - now) / 1000))}s
           </Text>
+        </>
+      ) : mode === 'tap-read' ? (
+        <>
+          <Text style={s.copy}>Ask your partner to select Share by tap, then hold the backs of your unlocked phones together.</Text>
+          <Button title="Use QR instead" disabled={busy} onPress={() => setMode('choose')} />
+        </>
+      ) : mode === 'tap' ? (
+        <>
+          <Text style={s.copy}>One person shares and the other reads. Both confirm the connection.</Text>
+          <Button title="Share by tap" active disabled={busy} onPress={() => {
+            setSharing(true);
+            void send('invite');
+          }} />
+          <Button title="Read a tap" disabled={busy} onPress={() => setMode('tap-read')} />
+          <Button title="Use QR instead" disabled={busy} onPress={() => setMode('choose')} />
         </>
       ) : mode === 'scan' ? (
         <CameraView
@@ -181,6 +240,12 @@ export function PartnerPairing({
           <Text style={s.copy}>
             Meet in person. Both confirm to keep each other’s name and photo.
           </Text>
+          {circleNfc?.isSupported() && (
+            <Button title="Tap to connect" icon="radio" disabled={busy} onPress={() => {
+              setMessage('');
+              setMode('tap');
+            }} />
+          )}
           <Button title="Show my QR" disabled={busy} onPress={() => send('invite')} />
           <Button title="Scan QR" disabled={busy} onPress={scan} />
         </>

@@ -297,7 +297,7 @@ function MemberSheet({
 export function Gym({ exit, venueName }: { exit: () => void; venueName?: string }) {
   const { s, ink } = useTheme();
   const { demoFriends, setDemoFriend } = usePreview();
-  const [pairing, setPairing] = useState<'choose' | 'scan' | 'show' | 'confirm'>();
+  const [pairing, setPairing] = useState<'choose' | 'scan' | 'show' | 'tap' | 'confirm'>();
   const [selected, select] = useState<Member>();
   const [editing, edit] = useState(false);
   const [visible, show] = useState(false);
@@ -350,6 +350,12 @@ export function Gym({ exit, venueName }: { exit: () => void; venueName?: string 
             <>
               <Button title="Scan QR" icon="camera" active onPress={() => setPairing('scan')} />
               <Button title="Show QR" icon="grid" onPress={() => setPairing('show')} />
+              <Button title="Tap to connect" icon="radio" onPress={() => setPairing('tap')} />
+            </>
+          ) : pairing === 'tap' ? (
+            <>
+              <Text style={s.copy}>On Android, one person shares and the other reads. This demo doesn’t use NFC hardware.</Text>
+              <Button title="Simulate tap" active onPress={() => setPairing('confirm')} />
             </>
           ) : pairing === 'confirm' ? (
             <Button title="Confirm" active onPress={() => {

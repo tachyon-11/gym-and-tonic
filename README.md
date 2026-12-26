@@ -14,7 +14,8 @@ may leave a profile visible until its lease expires (up to five minutes).
 
 On web, Circle → Nearby places → (Demo) HSR Club opens four fictional profiles without location
 or live matching. Sample comparisons are with Ari. Exiting resets availability.
-At the bottom of a profile, tap Add friend → Scan QR or
+At the bottom of a profile, tap Add friend → Tap to connect → Simulate tap,
+or Scan QR or
 Show QR → Simulate scan → Confirm. The friend appears under My training
 partners with a Demo label until removed, signed out or the app reloads.
 
@@ -74,6 +75,12 @@ voice and coaching. To run a pilot:
    leaving or hiding ends eligibility. An internet connection is required.
    Check My training partners after leaving. Manage → Remove disconnects
    both accounts; Block also prevents future pairing and mutual discovery.
+   With a new Android build and NFC enabled, you can also select
+   **Tap to connect**. Choose **Share by tap** on a phone that supports
+   host card emulation and **Read a tap** on the other NFC phone. Hold the
+   backs of both unlocked phones together, then both confirm. NFC sends
+   only the same short-lived code used by QR. Use QR if tapping fails or
+   either device lacks NFC. Web only simulates a tap; iOS uses QR.
 
 `npm run test:firestore` tests these transitions with synthetic visits and
 the local emulator. It does not exercise the physical camera or production auth.
