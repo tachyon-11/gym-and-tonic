@@ -25,7 +25,7 @@ import { appearances, sample, type Profile } from '../session';
 import type { WorkoutInvite } from '../workoutInvite';
 import { PreviewContext, routinesFor, type Panel, type SessionDraft } from '../preview';
 import { Sheet } from '../Sheet';
-import { recapKey, savedSessions, shortSummary, summaryInput, type Session } from '../history';
+import { comebackGap, recapKey, savedSessions, shortSummary, summaryInput, type Session } from '../history';
 import { useTonicRequest } from '../Tonic';
 import { LanguageProvider, useLanguage } from '../Language';
 import { Button, ThemeContext, darkTheme, lightTheme } from '../ui';
@@ -107,7 +107,9 @@ function App({
   const appearanceKey = `${storageKey}.appearance`;
   const sleepCheckInKey = `${storageKey}.sleep-check-in`;
   const sleepShownKey = `${sleepCheckInKey}.shown`;
+  const comebackShownKey = `${storageKey}.comeback.shown`;
   const lastPersonalSleepCheckIn = useRef('');
+  const lastComeback = useRef('');
   const path = usePathname();
   const inTrain = training.some(([, url]) => path === url);
   const currentTab = inTrain ? '/train' : path === '/partners' ? '/' : path;
@@ -141,6 +143,7 @@ function App({
     routine: number;
     session?: Session;
     lighterPlan?: LighterPlan;
+    comebackGap?: string;
     onRoutineCreated?: (name: string) => void;
   }>();
   const [summaries, setSummaries] = useState<Record<string, { text?: string; error?: string }>>({});
@@ -324,6 +327,29 @@ function App({
       clearTimeout(retry);
     };
   }, [account, dirty, status, saved, storageKey, refresh, synced, panel]);
+  const comebackEligible = checkInEligible && !demoMode && path === '/train' && (!account || synced === refresh);
+  useEffect(() => {
+    if (!comebackEligible || (AppState.currentState && AppState.currentState !== 'active')) return;
+    const gap = comebackGap(saved, new Date());
+    if (!gap || lastComeback.current === gap) return;
+    let active = true;
+    void AsyncStorage.getItem(comebackShownKey).then((shown) => {
+      if (active && shown !== gap) {
+        setPanel((current) => current ?? { title: 'Get back into training', routine: 0, comebackGap: gap });
+      }
+    }).catch((cause) => {
+      console.warn('Could not read the comeback popup state.', cause);
+    });
+    return () => { active = false; };
+  }, [comebackEligible, comebackShownKey, refresh, saved]);
+  const shownComebackGap = panel?.comebackGap;
+  useEffect(() => {
+    if (!shownComebackGap) return;
+    lastComeback.current = shownComebackGap;
+    void AsyncStorage.setItem(comebackShownKey, shownComebackGap).catch((cause) => {
+      console.warn('Could not save the comeback popup state.', cause);
+    });
+  }, [comebackShownKey, shownComebackGap]);
   function update(patch: Partial<Profile>, sessionDraft?: SessionDraft) {
     if (pendingSession && (patch.history || patch.runs)) {
       setError('Save or discard the session before changing your history.');

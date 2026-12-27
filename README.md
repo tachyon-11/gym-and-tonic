@@ -22,6 +22,9 @@ check-ins and lets steps contribute to your weekly load.
 
 ### Watch the demos
 
+- [Comeback popup (WebM)](docs/demo/comeback-demo.webm?raw=true): See the seven-day prompt,
+  compare lighter routines, pick a Tonic AI chat starter, and dismiss the popup.
+  This web recording does not show a live AI reply or Android reminders.
 - [Wearable walkthrough (WebM)](docs/demo/wearable-demo.webm?raw=true): See a
   sleep check-in, start a workout with fewer sets, and find the simulated
   wearable connection in Profile.
@@ -51,6 +54,22 @@ To try the Sarvam integration, follow [the local voice setup](#optional-sarvam-f
 and open **Train → Log session → Strength**. Dictate a set, review the draft,
 and confirm before saving. The local proxy also powers Tonic's coach replies,
 translation and spoken playback.
+
+### Getting back into training
+
+When a user opens Train after seven calendar days without a logged workout,
+**Get back into training** appears once per gap on that device. It requires
+at least two previously logged training days and does not appear in Demo mode.
+**Discuss with Tonic AI**
+uses the existing coach chat; it sends your message, training goals and split,
+and exercise names if you picked a routine. It does not send wearable data or
+workout history. **Preview a lighter workout** compares fewer-set versions of
+an existing routine on-device. Starting one never changes the saved routine.
+
+On signed-in Android outside Demo mode, **Plan a workout reminder** schedules
+one local notification at the date and time you choose. Cancel it in the popup
+or in Profile. Android may delay delivery. The app does not
+send reminders based on gaps in logged workouts.
 
 ## Expo integration branch: Android test build
 

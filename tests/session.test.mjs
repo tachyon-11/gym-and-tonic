@@ -11,7 +11,19 @@ import {
   validSet,
   workoutTemplate,
 } from '../src/sets.ts';
-import { metrics, savedSessions, shortSummary, summaryInput } from '../src/history.ts';
+import { comebackGap, metrics, savedSessions, shortSummary, summaryInput } from '../src/history.ts';
+
+test('comeback requires two distinct logged days and starts at seven calendar days', () => {
+  const now = new Date(2026, 11, 27, 8);
+  const last = new Date(2026, 11, 20, 20);
+  const log = (day, hour = 12) => ({ date: new Date(2026, 11, day, hour).toISOString(), lift: 'Bench', reps: 8 });
+  const profile = { ...sample, history: [log(20), log(20, 20), { date: 'Demo' }, { date: 'invalid' }] };
+  assert.equal(comebackGap(profile, now), undefined);
+  profile.history.push(log(18), log(28));
+  assert.equal(comebackGap(profile, now), String(last.getTime()));
+  profile.runs = [{ date: log(21).date, km: 2, minutes: 13 }];
+  assert.equal(comebackGap(profile, now), undefined);
+});
 
 test('spoken routine names stay separate from exercise names and repeated sets', () => {
   const { name, body } = routineTranscript(

@@ -49,6 +49,7 @@ export function routinePlan(profile: Profile, routine: (typeof routines)[number]
 export type Panel =
   | 'Inbox'
   | 'Sleep check-in'
+  | 'Get back into training'
   | 'Ask coach'
   | 'Log session'
   | 'Start workout'

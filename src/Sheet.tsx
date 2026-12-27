@@ -10,6 +10,7 @@ import { useAudioPlayer } from 'expo-audio';
 import * as Location from 'expo-location';
 import { SessionDetails } from './SessionDetails';
 import { RecoveryCheckIn } from './RecoveryCheckIn';
+import { SoloWorkoutReminder } from './SoloWorkoutReminder';
 import type { LighterPlan } from './lighterWorkout';
 import { circleFix, circleMobile, preciseCirclePermission } from './circleLocation';
 import { nearbyVenues } from './circleVenues';
@@ -1105,7 +1106,7 @@ function Editor({ title, routine, lighterPlan, close, cancel, end, setEnd, help,
   );
 }
 
-function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
+function Chat({ coach, moves = [], comeback = false }: { coach: boolean; moves?: string[]; comeback?: boolean }) {
   const { language, t } = useLanguage();
   const tonicRequest = useTonicRequest();
   const { s, mint, muted, ink, line, tint, inset, onMint } = useTheme();
@@ -1132,7 +1133,10 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
       const { reply } = await tonicRequest(
         'chat',
         JSON.stringify({
-          conversation: conversation.slice(-7),
+          conversation: comeback ? [{
+            role: 'user',
+            text: 'Help me ease back into gym training. Ask what got in the way if unclear. Suggest a manageable next step or a shorter version using familiar exercises without increasing intensity. Rest is valid. Never assume I missed training just because I did not log it.',
+          }, ...conversation.slice(-6)] : conversation.slice(-7),
           goals: p.goals,
           split: p.split,
           exercises: moves,
@@ -1157,6 +1161,7 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
   if (coach)
     return (
       <View style={{ gap: 10 }}>
+        {comeback && <Text style={s.copy}>{t('Tonic AI gets what you type or dictate, your training goals and split, and the exercise names if you picked a routine. Check suggestions before training.')}</Text>}
         <View style={s.row}>
           <Feather name="volume-2" size={17} color={mint} />
           <Text style={[s.copy, s.fill]}>{t('Spoken replies')} · {languages[language]}</Text>
@@ -1174,7 +1179,9 @@ function Chat({ coach, moves = [] }: { coach: boolean; moves?: string[] }) {
         </View>
         {!messages.length && !busy ? (
           <View style={s.wrap}>
-            {['How’s my split?', 'What can I swap?', 'How long should I rest?'].map((question) => (
+            {(comeback
+              ? ['I only have 20 minutes.', 'Work keeps getting in the way.', 'How can I ease back in after a break?']
+              : ['How’s my split?', 'What can I swap?', 'How long should I rest?']).map((question) => (
               <Pressable
                 key={question}
                 accessibilityRole="button"
@@ -1456,6 +1463,9 @@ export function Sheet({
             <RecordEditor />
           ) : title === 'Sleep check-in' ? (
             <RecoveryCheckIn close={closeSheet} start={startLighterWorkout} />
+          ) : title === 'Get back into training' ? (
+            <RecoveryCheckIn comeback close={closeSheet} start={startLighterWorkout}
+              chat={(moves) => <Chat coach comeback moves={moves} />} reminder={<SoloWorkoutReminder />} />
           ) : title === 'Start workout' ? (
             <>
               {routinesFor(p).map((r, i) => (
@@ -1494,7 +1504,7 @@ export function Sheet({
       </View>
     </View>
   );
-  if (Platform.OS !== 'web' && title === 'Sleep check-in') {
+  if (Platform.OS !== 'web' && (title === 'Sleep check-in' || title === 'Get back into training')) {
     return <Modal transparent onRequestClose={requestClose}>{sheet}</Modal>;
   }
   if (Platform.OS !== 'web') return (
