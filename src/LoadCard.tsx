@@ -7,6 +7,7 @@ import { usePreview } from './preview';
 import { useTonicRequest } from './Tonic';
 import { useLanguage } from './Language';
 import { Button, Choices, useTheme, toggle } from './ui';
+import { useWeeklySteps } from './useWeeklySteps';
 import type { Profile } from './session';
 
 const focusAreas = [...muscles, 'Cardio'];
@@ -15,7 +16,8 @@ export function LoadCard() {
   const tonicRequest = useTonicRequest();
   const { t } = useLanguage();
   const { s, mint, tint } = useTheme();
-  const { p, update } = usePreview();
+  const { demoMode, p, stepCreditKey, update } = usePreview();
+  const steps = useWeeklySteps(demoMode, stepCreditKey);
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -34,6 +36,7 @@ export function LoadCard() {
   const { current, week, goal, target, priorities, inputs, context, calibrating } = tonicLoad(
     p,
     now,
+    steps,
   );
   const { total, activeDays } = current;
   const focus = p.focus ?? [];
@@ -130,6 +133,7 @@ export function LoadCard() {
               Points reflect reps, relative weight or pace, and effort. They don’t measure recovery or
               safety.
             </Text>
+            <Text style={s.copy}>{t('Steps can add a small bonus on days without a logged run.')}</Text>
           </View>
           <View style={{ gap: priorities.length ? 8 : 4 }}>
             {priorities.length ? (

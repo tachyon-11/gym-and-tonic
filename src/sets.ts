@@ -1,6 +1,6 @@
 import type { Entry } from './session';
 
-export type SetRow = { kg: string; reps: string; note?: string; position?: number; checked?: boolean };
+export type SetRow = { kg: string; reps: string; note?: string; position?: number; checked?: boolean; target?: { kg: number | null; reps: number | null } };
 
 export function changedRoutine(
   template: { moves: string[]; plan?: Record<string, unknown[]> },
