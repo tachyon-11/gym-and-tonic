@@ -99,11 +99,12 @@ removal or blocking; these are independent of private workout history.
 
 The Python Azure Functions source lives outside this app repository. Apply
 the [workout invite patch](./deploy/azure-workout-invites.patch) with
-`git apply` from the backend root (the folder containing `voice` and
-`voice_tests`). If `git apply --reverse --check` succeeds, the patch is already
-applied. Run the backend `unittest` suite with `voice` on `PYTHONPATH` before
-deploying the existing Functions package. No settings or storage migration
-are needed.
+`git apply <patch-path>` from the backend root (the folder containing `voice`
+and `voice_tests`). If `git apply --reverse --check <patch-path>` succeeds, the
+patch is already applied. Run the backend `unittest` suite with `voice` on
+`PYTHONPATH`. When rebuilding the Functions ZIP, preserve the file permissions
+from the previous working package so the host can read its files. No settings
+or storage migration are needed.
 
 The optional [circle.mjs](./circle.mjs) pilot replaces **all** social routes,
 including matching (intent/goal hints rather than Prism). To run this alternative:
