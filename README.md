@@ -1,5 +1,39 @@
 # Gym & Tonic
 
+Android-first workout logging and training-partner planning for the Sarvam
+Year-End Hackathon's **Hit the Gym** track.
+
+## Watch the demos
+
+| Around: find a training partner | Circle: plan a workout | Train: log a workout |
+| --- | --- | --- |
+| <img src="docs/demo/around.png" width="210" alt="Around roster grouped by training availability"> | <img src="docs/demo/circle.png" width="210" alt="Circle workout invite with a date, time, routine and comment"> | <img src="docs/demo/train.png" width="210" alt="Train overview with weekly load and recent sessions"> |
+
+- [Circle demo (WebM)](docs/demo/circle-invite.webm): Pick a time, find a routine,
+  and send a demo invite with a comment.
+- [Train demo (WebM)](docs/demo/train-workout.webm): Start from a saved routine,
+  log three sets, and see the saved workout and updated weekly load.
+
+These mobile-web recordings use fictional data in Demo mode. They don't
+show live partner delivery or make Sarvam API calls.
+
+## Try it locally
+
+With Node.js 24.2 or later:
+
+```sh
+npm ci
+npm start -- --localhost --port 8081
+```
+
+Open [localhost:8081](http://localhost:8081) and turn on **Demo mode** in
+**Around**. The flows above don't require a sign-in or API key.
+
+To try the Sarvam integration, follow [the local voice setup](#optional-sarvam-features)
+and open **Train → Log session → Strength**. Dictate a set, review the draft,
+and confirm before saving. The local proxy also powers Tonic's coach replies,
+translation and spoken playback.
+
 ## Expo integration branch: Android test build
 
 The main tabs are Around, Circle, Train and Progress. Around groups people by
@@ -195,8 +229,7 @@ effort was not recorded. Exercise variants without a matching catalog
 entry remain unclassified. The original demo notes below describe the
 Expo features before the navigation changes.
 
-Local Expo demo. Use Node 24, `npm ci`, then `npm start -- --localhost --port 8081`.
-Open http://localhost:8081 in the VS Code integrated browser. For an Android
+Follow [the local setup](#try-it-locally) for the web demo. For an Android
 emulator, install Android Studio and platform tools, start a virtual device
 from Device Manager, and press `a` in the Expo terminal. For Expo Go on a
 phone, start Expo with `npm start -- --lan` on a trusted network instead.
