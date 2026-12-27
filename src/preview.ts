@@ -48,6 +48,7 @@ export function routinePlan(profile: Profile, routine: (typeof routines)[number]
 }
 export type Panel =
   | 'Inbox'
+  | 'Sleep check-in'
   | 'Ask coach'
   | 'Log session'
   | 'Start workout'
@@ -61,6 +62,8 @@ export type SessionDraft = { id: string; summarize: boolean; kind: 'workout' | '
 
 type Preview = {
   demoMode: boolean;
+  sleepCheckInKey: string;
+  stepCreditKey: string;
   blocked: string[];
   hideBlocked: (id: string) => void;
   demoFriends: string[];

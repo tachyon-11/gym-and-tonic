@@ -20,7 +20,7 @@ const canSpeak = Platform.OS !== 'web' || typeof speechSynthesis !== 'undefined'
 
 async function tonicRequest(
   language: Language,
-  path: 'voice' | 'question' | 'speak' | 'chat' | 'target' | 'coach' | 'equipment' | 'summary' | 'workout-edits' | 'translate',
+  path: 'voice' | 'question' | 'speak' | 'chat' | 'target' | 'coach' | 'equipment' | 'summary' | 'workout-edits' | 'translate' | 'demo-lighter-workout',
   body: BodyInit,
   type = 'application/json',
   signal?: AbortSignal,

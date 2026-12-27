@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { contextRows, editSchema, planEdits, resolveFollowUp } from './src/workoutEdits.ts';
 import { exercises } from './src/sets.ts';
 import { isLanguage } from './src/languages.ts';
+import { readLighterOption, readLighterOptions } from './src/lighterWorkout.ts';
 
 const key = process.env.SARVAM_API_KEY;
 if (!key) throw new Error('Set SARVAM_API_KEY in .env.local');
@@ -52,6 +53,11 @@ Example: "second set felt hard" with active Bench and two logged sets:
   '/chat':
     'You are Tonic, a gym coach. Answer the latest question in the supplied conversation in 2-4 short sentences suitable for spoken playback. Use the supplied routine when relevant. No markdown. Avoid maximal efforts. For pain or injury advise stopping and consulting a clinician, not diagnosis or treatment.',
   '/coach': `Return only JSON {"goals":["tag"],"plan":"text"}. Map the user's intent to allowed goal tags for partner matching. Revise their training plan based on feedback, split, days, available equipment, experience and lifts. Keep it short with sets, reps and moderate effort. No max attempts. For injury or pain avoid affected movements, advise stopping and consulting a clinician; no diagnosis or rehab.`,
+  '/demo-lighter-workout': `Choose one supplied option ID for a fictional demo character
+who opted to see a shorter strength workout after a short night. fewerSets removes one
+working set per exercise where possible; fewestSets removes up to two while preserving
+every exercise. Prefer fewerSets for a modest reduction. Do not provide health advice
+or invent an exercise, weight, or option.`,
 };
 
 async function translateText(text, language, source = 'en-IN') {
@@ -83,11 +89,13 @@ createServer(async (req, res) => {
   const equipment = req.url === '/equipment';
   const speak = req.url === '/speak';
   const translate = req.url === '/translate';
+  const demoLighter = req.url === '/demo-lighter-workout';
   const recording = req.url === '/voice' || req.url === '/question';
   const native = !req.headers.origin && req.headers['x-tonic-client'] === 'expo';
   if (
     (!native && !webOrigins.has(req.headers.origin)) ||
-    (!prompt && !speak && !recording && !translate)
+    (!prompt && !speak && !recording && !translate) ||
+    (demoLighter && !webOrigins.has(req.headers.origin))
   ) {
     return res.writeHead(403).end();
   }
@@ -158,6 +166,16 @@ createServer(async (req, res) => {
     if (prompt) {
       let input = Buffer.concat(chunks).toString();
       const edits = req.url === '/workout-edits';
+      let options;
+      if (demoLighter) {
+        try {
+          options = readLighterOptions(JSON.parse(input));
+        } catch {
+          return res.writeHead(400).end();
+        }
+        if (!options) return res.writeHead(400).end();
+        input = JSON.stringify({ options });
+      }
       let rows, context;
       if (edits) {
         try {
@@ -191,15 +209,15 @@ createServer(async (req, res) => {
           { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${photo}` } },
         ];
       }
-      const outputPrompt = language && !edits
+      const outputPrompt = language && !edits && !demoLighter
         ? `${prompt}\nWrite the reply, plan or reason in English regardless of the input language. Keep it under ${req.url === '/target' ? 150 : 900} characters. Preserve exact names, numbers, and units.`
         : req.url === '/chat'
           ? `${prompt}\nReply in Hindi using Devanagari for Hindi or Hinglish questions, otherwise in English, unless the user requests the other language.`
           : prompt;
-      const version = equipment || edits ? 'v2' : 'v1';
+      const version = equipment || edits || demoLighter ? 'v2' : 'v1';
       const result = await fetch(`https://api.sarvam.ai/${version}/chat/completions`, {
         method: 'POST',
-        signal: AbortSignal.timeout(language && language !== 'en-IN' && !edits ? 40000 : 45000),
+        signal: AbortSignal.timeout(demoLighter ? 12000 : language && language !== 'en-IN' && !edits ? 40000 : 45000),
         headers: { 'api-subscription-key': key, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...(equipment
@@ -211,6 +229,23 @@ createServer(async (req, res) => {
             response_format: {
               type: 'json_schema',
               json_schema: { name: 'workout_edits', strict: true, schema: editSchema },
+            },
+          }),
+          ...(demoLighter && {
+            temperature: 0,
+            max_tokens: 80,
+            response_format: {
+              type: 'json_schema',
+              json_schema: {
+                name: 'lighter_workout',
+                strict: true,
+                schema: {
+                  type: 'object',
+                  properties: { option: { type: 'string', enum: options } },
+                  required: ['option'],
+                  additionalProperties: false,
+                },
+              },
             },
           }),
           messages: [
@@ -226,7 +261,9 @@ createServer(async (req, res) => {
         equipment || req.url === '/chat' || req.url === '/summary'
           ? { reply: content }
           : JSON.parse(content);
-      if (edits) {
+      if (demoLighter) {
+        if (!readLighterOption(suggestion, options)) return res.writeHead(502).end();
+      } else if (edits) {
         if (suggestion.actions.some(action => action.tool === 'logSets' && action.reps === null)) {
           return res.writeHead(200, { 'Content-Type': 'application/json' })
             .end(JSON.stringify({ actions: [], question: 'reps' }));

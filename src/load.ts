@@ -46,7 +46,15 @@ function medianDailyBests(sets: Entry[]) {
   return new Map([...days].map(([lift, values]) => [lift, median([...values.values()])]));
 }
 
-export function tonicLoad(p: Profile, now = new Date()) {
+export type DailySteps = Readonly<Record<string, number>>;
+
+export function stepDayBoundaries(now: Date) {
+  const weekday = (now.getDay() + 6) % 7;
+  return Array.from({ length: weekday + 2 }, (_, i) =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() - weekday + i));
+}
+
+export function tonicLoad(p: Profile, now = new Date(), dailySteps: DailySteps = {}) {
   // Four completed scoring weeks plus four earlier weeks for their references.
   const buckets = weeklyBuckets(p.history, 9, now, p.runs);
   const emphasis = new Set(p.goals.map((tag) => goals[tag]?.emphasis).filter(Boolean));
@@ -131,8 +139,18 @@ export function tonicLoad(p: Profile, now = new Date()) {
       ? accepted
       : undefined;
   const priorities = goal?.priorities ?? local;
+  const current = score(4, priorities);
+  const runDays = new Set(buckets[8].runs.map((run) => new Date(run.date).toDateString()));
+  let stepPoints = 0;
+  for (const day of stepDayBoundaries(now).slice(0, -1)) {
+    const key = day.toDateString();
+    const steps = dailySteps[key];
+    if (Number.isSafeInteger(steps) && steps > 0 && !runDays.has(key)) {
+      stepPoints += Math.min(3, Math.floor(steps / 2000));
+    }
+  }
   return {
-    current: score(4, priorities),
+    current: { ...current, total: current.total + Math.min(15, stepPoints) },
     history,
     inputs,
     context,

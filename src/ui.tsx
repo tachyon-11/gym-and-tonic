@@ -121,6 +121,7 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={translateTitle ? t(accessibilityLabel) : accessibilityLabel}
       accessibilityState={{ disabled, selected }}
+      aria-pressed={selected}
       disabled={disabled}
       onPress={onPress}
       onFocus={() => setFocused(true)}
