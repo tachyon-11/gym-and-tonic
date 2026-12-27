@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { AppState, Platform, Pressable, Text, View } from 'react-native';
 import { circleBase } from './backend';
 import { circleMobile } from './circleLocation';
 import { pilotVenues, type Zone } from './circleVenues';
@@ -8,15 +9,18 @@ import { LiveGym } from './LiveGym';
 import { BottomSheet, Gym, Portrait } from './Gym';
 import { demoPartnerSessions, demoPeople } from './roster';
 import { circleProfileLimits, post, type CircleProfile, type Partner } from './LiveGymSession';
-import { usePreview } from './preview';
+import { routinesFor, usePreview } from './preview';
 import { useLanguage } from './Language';
 import { deviceLocale } from './languages';
 import { Button, Field, useTheme } from './ui';
+import { inviteGroup, inviteTime, reminderAt, workoutInviteCommentLimit, type WorkoutInvite } from './workoutInvite';
+import { enableWorkoutReminders, syncWorkoutReminders } from './workoutReminders';
+import { InviteClock } from './InviteClock';
 
 export function Social({ circle = false, venue, findPeople = false }: { circle?: boolean; venue?: Zone; findPeople?: boolean }) {
   const { language, t } = useLanguage();
-  const { s } = useTheme();
-  const { p, token, demoMode, demoFriends, setDemoFriend, blocked, hideBlocked } = usePreview();
+  const { s, mint } = useTheme();
+  const { p, token, accountId, demoMode, demoFriends, setDemoFriend, demoInvites, setDemoInvite, blocked, hideBlocked } = usePreview();
   const canDiscover = !!token && circleMobile;
   const [partners, setPartners] = useState<Partner[]>();
   const revision = useRef(0);
@@ -24,9 +28,18 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
   const [profileId, showProfile] = useState('');
   const [editingProfile, editProfile] = useState(false);
   const [pendingRemoval, confirmRemoval] = useState<Partner>();
+  const [inviteId, setInviteId] = useState('');
+  const [expandedInvites, setExpandedInvites] = useState<'Received' | 'Sent'>();
+  const [now, setNow] = useState(Date.now);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [reminders, setReminders] = useState(false);
+  const [reminderBusy, setReminderBusy] = useState(false);
+  const [reminderError, setReminderError] = useState('');
+  const reminderTitle = t('Workout reminder');
+  const reminderBody = t('You have a confirmed workout coming up. Open Circle for details.');
   const reload = useCallback(() => {
+    setNow(Date.now());
     if (!token || !circleBase) return;
     const request = ++revision.current;
     setError('');
@@ -44,11 +57,52 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
   useFocusEffect(
     useCallback(() => {
       reload();
+      const foreground = circle && AppState.addEventListener('change', (state) => {
+        if (state === 'active') reload();
+      });
       return () => {
+        if (foreground) foreground.remove();
         revision.current++;
       };
-    }, [reload]),
+    }, [circle, reload]),
   );
+  useEffect(() => {
+    if (!circle || !accountId || !partners || Platform.OS !== 'android') return;
+    let active = true;
+    void syncWorkoutReminders(accountId, partners.flatMap(({ workoutInvite }) => workoutInvite ? [workoutInvite] : []),
+      reminderTitle, reminderBody).then((enabled) => {
+      if (active) setReminders(enabled);
+    }).catch((cause) => {
+      console.warn('Could not update workout reminders.', cause);
+      if (active) setReminderError('Could not update workout reminders. Refresh Circle to try again.');
+    });
+    return () => { active = false; };
+  }, [accountId, circle, partners, reminderTitle, reminderBody]);
+  useEffect(() => {
+    if (!circle) return;
+    const invites = demoMode ? Object.values(demoInvites) : partners?.map(({ workoutInvite }) => workoutInvite);
+    const next = Math.min(...(invites ?? []).flatMap((invite) => invite && invite.at > now ? [invite.at] : []));
+    if (!Number.isFinite(next)) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(Math.max(0, next - Date.now()), 2_147_483_647));
+    return () => clearTimeout(timer);
+  }, [circle, demoInvites, demoMode, now, partners]);
+
+  async function enableReminders() {
+    if (reminderBusy) return;
+    setReminderBusy(true);
+    setReminderError('');
+    try {
+      if (!await enableWorkoutReminders(t('Workout reminders'))) {
+        setReminderError('Allow workout notifications in Android settings to get reminders.');
+      }
+      reload();
+    } catch (cause) {
+      console.warn('Could not enable workout reminders.', cause);
+      setReminderError('Could not enable workout reminders. Try again.');
+    } finally {
+      setReminderBusy(false);
+    }
+  }
 
   async function change(action: 'remove' | 'block', id: string) {
     if (!token || busy) return;
@@ -92,7 +146,24 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
   const demoMember = demoPartners.find((person) => person.id === profileId);
   const member = demoMode ? demoMember : partners?.find((person) => person.id === profileId);
   const sessions = demoMember && demoPartnerSessions[demoMember.id];
+  const visiblePartners = demoMode ? demoPartners : partners;
+  const invitePartner = visiblePartners?.find((person) => person.id === inviteId);
+  function currentInvite(person: Partner) {
+    const invite = demoMode ? demoInvites[person.id] : person.workoutInvite;
+    return invite && invite.at > now ? invite : undefined;
+  }
+  function inviteButton(person: Partner) {
+    return (
+      <Button title="Train together" icon="calendar" iconOnly outlined
+        accessibilityLabel={`${t('Train together')}: ${person.name}`}
+        onPress={() => {
+          setNow(Date.now());
+          setInviteId(person.id);
+        }} />
+    );
+  }
   function profileButton(person: Partner) {
+    const invite = currentInvite(person);
     return (
       <Pressable
         accessibilityRole="button"
@@ -109,10 +180,22 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
         <View style={[s.fill, { gap: 4 }]}>
           <Text style={s.name}>{person.name}</Text>
           <PartnerTags tags={person.tags} />
+          {invite && (
+            <Text style={s.copy}>
+              {t(invite.accepted ? 'Workout planned' : invite.from === person.id ? 'Workout invite received' : 'Workout invite pending')}
+            </Text>
+          )}
         </View>
       </Pressable>
     );
   }
+  const upcoming = (visiblePartners ?? []).flatMap((person) => {
+    const invite = currentInvite(person);
+    const group = invite && inviteGroup(invite, person.id, now);
+    return invite && group ? [{ person, invite, group }] : [];
+  }).sort((a, b) => a.invite.at - b.invite.at);
+  const canEnableReminders = !!accountId && Platform.OS === 'android' &&
+    upcoming.some(({ invite }) => reminderAt(invite, now) !== undefined);
   const findButton = (
     <Button
       title="Find a partner nearby"
@@ -123,12 +206,16 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
   );
   return (
     <>
-      <Text accessibilityRole="header" style={s.name}>
-        {t('My training partners')}
-      </Text>
+      <View style={s.row}>
+        <Text accessibilityRole="header" style={[s.name, s.fill]}>{t('My training partners')}</Text>
+        {!demoMode && canDiscover && !!circleBase && !!partners?.length && (
+          <Button title="Refresh workout invites" icon="refresh-cw" iconOnly onPress={reload} />
+        )}
+      </View>
       {demoPartners.map((person) => (
         <View key={person.id} style={s.row}>
           {profileButton(person)}
+          {inviteButton(person)}
           <Button
             title="Remove"
             icon="user-minus"
@@ -139,12 +226,9 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
         </View>
       ))}
       {demoMode ? (
-        <>
-          {!demoFriends.length && (
-            <Text style={s.copy}>{t('No partners yet. Open a demo profile in Around to practise connecting.')}</Text>
-          )}
-          {findButton}
-        </>
+        !demoFriends.length && (
+          <Text style={s.copy}>{t('No partners yet. Open a demo profile in Around to practise connecting.')}</Text>
+        )
       ) : !canDiscover || !circleBase ? (
         <>
           <Text style={s.copy}>
@@ -164,18 +248,16 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
       ) : !partners ? (
         <Text style={s.copy}>{t('Loading…')}</Text>
       ) : !partners.length ? (
-        <>
-          <Text style={s.copy}>
-            {t('When you’re both visible at the gym, scan a QR code to connect.')}
-          </Text>
-          {findButton}
-        </>
+        <Text style={s.copy}>
+          {t('When you’re both visible at the gym, scan a QR code to connect.')}
+        </Text>
       ) : (
         <View>
           {partners.map((person) => (
             <View key={person.id} style={[s.card, { paddingVertical: 8 }]}>
               <View style={s.row}>
                 {profileButton(person)}
+                {inviteButton(person)}
                 <Button
                   title={selected === person.id ? 'Cancel' : 'Manage'}
                   onPress={() => select(selected === person.id ? '' : person.id)}
@@ -203,11 +285,73 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
           ))}
         </View>
       )}
-      {!demoMode && canDiscover && !!circleBase && !error && !!partners?.length && findButton}
+      {(demoMode || (canDiscover && !!circleBase && !error && !!partners)) && findButton}
+      {!!visiblePartners?.length && !error && (
+        <View style={{ gap: 12, marginTop: 12 }}>
+          <Text accessibilityRole="header" style={s.name}>{t('Upcoming workouts')}</Text>
+          {!upcoming.length && <Text style={s.copy}>{t('No upcoming workouts or invites yet.')}</Text>}
+          {(['Confirmed', 'Received', 'Sent'] as const).map((group) => {
+            const entries = upcoming.filter((item) => item.group === group);
+            const expanded = group === 'Confirmed' || expandedInvites === group;
+            return !!entries.length && (
+              <View key={group} style={{ gap: 4 }}>
+                {group === 'Confirmed' ? <Text accessibilityRole="header" style={s.label}>{t(group)}</Text> : (
+                  <Pressable accessibilityRole="button" aria-expanded={expanded}
+                    accessibilityLabel={`${t(group)} (${entries.length})`}
+                    onPress={() => setExpandedInvites(expanded ? undefined : group)}
+                    style={({ pressed }) => [s.row, { minHeight: 48 }, pressed && { opacity: 0.72 }]}>
+                    <Text style={[s.label, s.fill]}>{t(group)} ({entries.length})</Text>
+                    <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={mint} />
+                  </Pressable>
+                )}
+                {expanded && entries.map(({ person, invite }) => (
+                  <Pressable key={person.id} accessibilityRole="button"
+                    accessibilityLabel={`${t(group)}: ${t(invite.routine)}, ${person.name}, ${formatInviteDate(invite.at, language)}`}
+                    onPress={() => { setNow(Date.now()); setInviteId(person.id); }}
+                    style={({ pressed }) => [s.card, s.row, { padding: 12, minHeight: 48 }, pressed && { opacity: 0.72 }]}>
+                    <View style={[s.fill, { gap: 4 }]}>
+                      <Text style={s.name}>{t(invite.routine)} · {person.name}</Text>
+                      <Text style={s.copy}>{formatInviteDate(invite.at, language)}</Text>
+                    </View>
+                    <Text style={s.buttonText}>{t('View')}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            );
+          })}
+          {canEnableReminders && (reminders
+            ? <Text style={s.copy}>{t('Android reminders are set for 30 minutes before confirmed workouts.')}</Text>
+            : <Button title="Enable 30-minute reminders" icon="bell" outlined disabled={reminderBusy} onPress={() => void enableReminders()} />)}
+          {!!reminderError && <Text accessibilityRole="alert" style={s.error}>{t(reminderError)}</Text>}
+        </View>
+      )}
       {!demoMode && canDiscover && !!circleBase && !!token && (
         <Button title="Edit my Circle profile" icon="edit-2" onPress={() => editProfile(true)} />
       )}
       {editingProfile && token && <CircleProfileSheet token={token} close={() => editProfile(false)} />}
+      {invitePartner && (
+        <WorkoutInviteSheet
+          key={invitePartner.id}
+          partner={invitePartner}
+          invite={currentInvite(invitePartner)}
+          close={() => setInviteId('')}
+          change={async (body) => {
+            if (demoMode) {
+              const existing = currentInvite(invitePartner);
+              setDemoInvite(invitePartner.id, body.action === 'send'
+                ? { id: `demo-${invitePartner.id}`, from: 'demo', at: body.at, routine: body.routine, comment: body.comment, accepted: false }
+                : body.action === 'accept' && existing ? { ...existing, accepted: true } : null);
+            } else {
+              if (!token) throw new Error('Sign in to send a workout invite.');
+              const { workoutInvite } = await post(await token(), 'workoutinvite', { id: invitePartner.id, ...body });
+              revision.current++;
+              setPartners((list) => list?.map((person) => person.id === invitePartner.id
+                ? { ...person, workoutInvite: workoutInvite ?? undefined }
+                : person));
+            }
+          }}
+        />
+      )}
       {pendingRemoval && (
         <BottomSheet title={t('Remove training partner?')} centered close={() => confirmRemoval(undefined)}>
           <Text accessibilityRole="header" style={[s.name, { paddingRight: 36 }]}>
@@ -265,6 +409,176 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
         </BottomSheet>
       )}
     </>
+  );
+}
+
+type InviteChange = { action: 'send'; at: number; routine: string; comment?: string } |
+  { action: 'accept' | 'decline' | 'cancel'; inviteId: string };
+
+function formatInviteDate(at: number, language: Parameters<typeof deviceLocale>[0]) {
+  return new Date(at).toLocaleString(deviceLocale(language), { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+const scheduleField = { flexBasis: 152, flexGrow: 1, minWidth: 0, gap: 4 };
+
+function WorkoutInviteSheet({ partner, invite, close, change }: {
+  partner: Partner;
+  invite?: WorkoutInvite;
+  close: () => void;
+  change: (body: InviteChange) => Promise<void>;
+}) {
+  const { p, open, panelOpen, demoMode } = usePreview();
+  const { t, language } = useLanguage();
+  const { s, ink, inset, dark } = useTheme();
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('');
+  const [routine, setRoutine] = useState('');
+  const [routinePickerOpen, setRoutinePickerOpen] = useState(false);
+  const [comment, setComment] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const title = t('Train together');
+  const incoming = invite?.from === partner.id;
+  async function submit(body: InviteChange) {
+    if (busy) return;
+    setError('');
+    setBusy(true);
+    try {
+      await change(body);
+      if (body.action !== 'send' && body.action !== 'accept') close();
+    } catch {
+      setError('Could not update the workout invite. Close, refresh Circle, and try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  function send() {
+    const at = inviteTime(date, time);
+    if (!Number.isFinite(at) || at <= Date.now()) {
+      setError('Choose a valid date and time in the future.');
+    } else if (!routinesFor(p).some((item) => item.name === routine)) {
+      setError('Choose a routine.');
+    } else {
+      void submit({ action: 'send', at, routine, comment: comment.trim() || undefined });
+    }
+  }
+  if (panelOpen) return null;
+  return (
+    <BottomSheet title={title} close={busy ? () => {} : close}
+      footer={invite ? undefined : <Button title="Send workout invite" active disabled={busy} onPress={send} />}>
+      <View style={{ gap: 4, paddingEnd: 40 }}>
+        <Text accessibilityRole="header" style={s.title}>{title}</Text>
+        <Text style={s.copy}>{partner.name}</Text>
+      </View>
+      {demoMode && <Text style={s.copy}>{t('Demo only · No invite is sent to a real person.')}</Text>}
+      {invite ? (
+        <>
+          <View style={{ padding: 12, gap: 4, borderRadius: 12, backgroundColor: inset }}>
+            <Text accessibilityRole="alert" style={s.name}>
+              {t(invite.accepted ? 'Workout planned' : incoming ? 'Workout invite received' : 'Workout invite pending')}
+            </Text>
+            <Text style={s.copy}>{formatInviteDate(invite.at, language)}</Text>
+            <Text style={s.copy}>{t(invite.routine)}</Text>
+          </View>
+          {!!invite.comment && (
+            <View style={{ gap: 4 }}>
+              <Text style={s.name}>{t('Comment')}</Text>
+              <Text style={s.copy}>{invite.comment}</Text>
+            </View>
+          )}
+          {incoming && !invite.accepted ? (
+            <View style={s.wrap}>
+              <Button title="Accept" active disabled={busy} onPress={() => void submit({ action: 'accept', inviteId: invite.id })} />
+              <Button title="Decline" disabled={busy} onPress={() => void submit({ action: 'decline', inviteId: invite.id })} />
+            </View>
+          ) : (
+            <Button title={invite.accepted ? 'Cancel workout plan' : 'Withdraw invite'} disabled={busy}
+              onPress={() => void submit({ action: 'cancel', inviteId: invite.id })} />
+          )}
+        </>
+      ) : (
+        <>
+          <View style={{ gap: 8 }}>
+            <View style={s.wrap}>
+              <View style={scheduleField}>
+                {Platform.OS === 'web' ? (
+                  <>
+                    <Text style={s.copy}>{t('Date')}</Text>
+                    <input aria-label={t('Date')} type="date" value={date}
+                      onChange={(event) => setDate(event.target.value)}
+                      style={{ minHeight: 48, minWidth: 0, boxSizing: 'border-box', border: 0, borderRadius: 12, paddingInline: 12,
+                        background: inset, color: ink, colorScheme: dark ? 'dark' : 'light',
+                        fontFamily: 'system-ui, sans-serif', fontSize: 16 }} />
+                  </>
+                ) : <Field label="Date" value={date} onChangeText={setDate} placeholder="YYYY-MM-DD"
+                  maxLength={10} style={[s.input, { minHeight: 48 }]} />}
+              </View>
+              <View style={scheduleField}>
+                <InviteClock value={time} onChange={setTime} />
+              </View>
+            </View>
+            <Text style={s.copy}>{t('Times are shown in your local time zone.')}</Text>
+          </View>
+          <View style={{ gap: 4 }}>
+            <Text style={s.copy}>{t('Routine')}</Text>
+            <Button title={t(routine || 'Choose a routine')}
+              accessibilityLabel={`${t('Routine')}: ${t(routine || 'Choose a routine')}`}
+              translateTitle={false} icon="chevron-down" iconAfter disabled={busy}
+              style={s.fieldButton} textStyle={s.fieldValue}
+              onPress={() => setRoutinePickerOpen(true)} />
+            {routinePickerOpen && (
+              <InviteRoutinePicker names={routinesFor(p).map((item) => item.name)} selected={routine}
+                close={() => setRoutinePickerOpen(false)}
+                pick={(name) => {
+                  setRoutine(name);
+                  setRoutinePickerOpen(false);
+                }}
+                create={() => {
+                  setRoutinePickerOpen(false);
+                  open('Create routine', 0, setRoutine);
+                }} />
+            )}
+          </View>
+          <Field label="Comment (optional)" value={comment} onChangeText={setComment} multiline
+            style={[s.input, { minHeight: 64, textAlignVertical: 'top' }]}
+            maxLength={workoutInviteCommentLimit} editable={!busy} />
+        </>
+      )}
+      {!!error && <Text accessibilityRole="alert" style={s.error}>{t(error)}</Text>}
+    </BottomSheet>
+  );
+}
+
+function InviteRoutinePicker({ names, selected, close, pick, create }: {
+  names: string[];
+  selected: string;
+  close: () => void;
+  pick: (name: string) => void;
+  create: () => void;
+}) {
+  const { t, language } = useLanguage();
+  const { s, inset } = useTheme();
+  const [search, setSearch] = useState('');
+  const locale = deviceLocale(language);
+  const query = search.trim().toLocaleLowerCase(locale);
+  const matches = names.filter((name) => t(name).toLocaleLowerCase(locale).includes(query));
+  const title = t('Choose a routine');
+  return (
+    <BottomSheet title={title} close={close}
+      footer={<Button title="Create routine" icon="plus" outlined onPress={create} />}>
+      <Text accessibilityRole="header" style={[s.name, { paddingEnd: 40 }]}>{title}</Text>
+      <Field label="Search routines" value={search} onChangeText={setSearch}
+        autoCapitalize="none" autoCorrect={false} returnKeyType="search" />
+      <View style={{ gap: 4 }}>
+        {matches.map((name) => (
+          <Button key={name} title={t(name)} translateTitle={false}
+            icon={name === selected ? 'check-circle' : 'circle'} selected={name === selected}
+            style={{ backgroundColor: inset, borderRadius: 12, justifyContent: 'flex-start' }}
+            textStyle={{ textAlign: 'left' }} onPress={() => pick(name)} />
+        ))}
+        {!matches.length && <Text accessibilityLiveRegion="polite" style={s.copy}>{t('No matching routines.')}</Text>}
+      </View>
+    </BottomSheet>
   );
 }
 

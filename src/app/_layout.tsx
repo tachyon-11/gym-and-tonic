@@ -19,6 +19,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Slot, router, usePathname } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { appearances, sample, type Profile } from '../session';
+import type { WorkoutInvite } from '../workoutInvite';
 import { PreviewContext, routinesFor, type Panel, type SessionDraft } from '../preview';
 import { Sheet } from '../Sheet';
 import { recapKey, savedSessions, shortSummary, summaryInput, type Session } from '../history';
@@ -115,20 +116,29 @@ function App({
     demoMode ? 'ready' : 'loading',
   );
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [saveNotice, setSaveNotice] = useState<{ message: string; session: Session }>();
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [syncError, setSyncError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [pendingSession, setPendingSession] = useState<SessionDraft>();
   const [demoFriends, setDemoFriends] = useState<string[]>(() => demoMode ? ['kabir', 'tara'] : []);
+  const [demoInvites, setDemoInvites] = useState<Record<string, WorkoutInvite | null>>((): Record<string, WorkoutInvite | null> => demoMode ? {
+    tara: { id: 'demo-tara', from: 'tara', at: Date.now() + 2 * 86400_000, routine: 'Upper push', accepted: false },
+  } : {});
   const [blocked, setBlocked] = useState<string[]>([]);
   const [panel, setPanel] = useState<{
     title: Panel;
     routine: number;
     session?: Session;
+    onRoutineCreated?: (name: string) => void;
   }>();
   const [summaries, setSummaries] = useState<Record<string, { text?: string; error?: string }>>({});
-  const [lastSaved, setLastSaved] = useState<Session>();
+  useEffect(() => {
+    if (!saveNotice) return;
+    const timer = setTimeout(() => setSaveNotice(undefined), 6000);
+    return () => clearTimeout(timer);
+  }, [saveNotice]);
+
   function showSession(session: Session) {
     setPanel({ title: 'Session details', routine: 0, session });
   }
@@ -245,7 +255,7 @@ function App({
       return;
     }
     setError('');
-    setNotice('');
+    setSaveNotice(undefined);
     if (sessionDraft) setPendingSession(sessionDraft);
     setProfile((current) => ({ ...current, ...patch }));
   }
@@ -285,7 +295,7 @@ function App({
     }
     setStatus('saving');
     setError('');
-    setNotice('');
+    setSaveNotice(undefined);
     try {
       if (account && draft) next = queueSession(next, draft.id);
       if (!demoMode) await AsyncStorage.setItem(storageKey, JSON.stringify(next));
@@ -295,15 +305,14 @@ function App({
         const session = savedSessions(next).find(
           (item) => item.id === (account ? `android:${draft.id}` : draft.id),
         );
-        setLastSaved(session);
-        setNotice(draft.kind === 'run' ? 'Run saved.' : 'Workout saved.');
         setPendingSession(undefined);
         if (session && draft.summarize) void summarize(session);
         if (session && draft.kind === 'workout') showSession(session);
+        if (session && draft.kind === 'run') setSaveNotice({ message: 'Run saved.', session });
       }
       if (voiceId) {
-        setLastSaved(savedSessions(next).find((item) => item.id === `android:${voiceId}`));
-        setNotice('Workout saved');
+        const session = savedSessions(next).find((item) => item.id === `android:${voiceId}`);
+        if (session) setSaveNotice({ message: 'Workout saved', session });
       }
       if (account && next.pendingWrites?.length) setRefresh((n) => n + 1);
       return true;
@@ -314,7 +323,7 @@ function App({
       setStatus('ready');
     }
   }
-  function open(title: Panel, routine = 0) {
+  function open(title: Panel, routine = 0, onRoutineCreated?: (name: string) => void) {
     if (
       pendingSession &&
       (title === 'Workout' || title === 'Start workout' || title === 'Log session')
@@ -322,7 +331,7 @@ function App({
       setError('Save or discard the current session before starting another.');
       return;
     }
-    setPanel({ title, routine });
+    setPanel({ title, routine, onRoutineCreated });
   }
   if (
     account &&
@@ -345,14 +354,20 @@ function App({
           appearance,
           selectAppearance,
           token: account?.token,
+          accountId: account?.uid,
           demoMode,
           demoFriends,
+          demoInvites,
+          setDemoInvite: (id, invite) => setDemoInvites((current) => ({ ...current, [id]: invite })),
           blocked,
           hideBlocked: (id) => setBlocked((ids) => [...ids, id]),
-          setDemoFriend: (id, added) =>
+          setDemoFriend: (id, added) => {
+            if (!added) setDemoInvites((current) => ({ ...current, [id]: null }));
             setDemoFriends((ids) =>
-              added ? [...new Set([...ids, id])] : ids.filter((item) => item !== id),
-            ),
+              added ? [...new Set([...ids, id])]               : ids.filter((item) => item !== id),
+            );
+          },
+          panelOpen: !!panel,
           showSession,
           summaries,
           summarize,
@@ -527,14 +542,17 @@ function App({
                 </View>
               )}
               <View aria-live="polite">
-                {!!notice && lastSaved && (
+                {saveNotice && (
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={t('View session')}
-                    onPress={() => showSession(lastSaved)}
+                    onPress={() => {
+                      showSession(saveNotice.session);
+                      setSaveNotice(undefined);
+                    }}
                     style={[s.row, { padding: 12, minHeight: 48 }]}
                   >
-                    <Text style={[s.copy, s.fill]}>{t(notice)}</Text>
+                    <Text style={[s.copy, s.fill]}>{t(saveNotice.message)}</Text>
                     <Text style={[s.buttonText, { color: mint }]}>{t('View session')}</Text>
                   </Pressable>
                 )}

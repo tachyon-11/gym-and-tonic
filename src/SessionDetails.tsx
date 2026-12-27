@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLanguage } from './Language';
 import { Feather } from '@expo/vector-icons';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { metrics, recapKey, savedSessions, sessionTime, type Session } from './history';
 import { usePreview } from './preview';
 import { setLabel } from './sets';
@@ -77,32 +77,57 @@ function Recap({ session, onRetry }: { session: Session; onRetry: () => void }) 
           {live.error}
         </Text>
       )}
-      <Button title="Send metrics and comments to Sarvam" onPress={onRetry} />
+      <Button title="Send metrics and comments to Sarvam" icon="message-circle" outlined onPress={onRetry} />
     </>
   );
 }
 
 export function SessionDetails({ session }: { session: Session }) {
   const { t } = useLanguage();
-  const { s, mint } = useTheme();
+  const { s, ink, inset, line } = useTheme();
   const { summarize } = usePreview();
   const recapPanel = useRef<ComponentRef<typeof View>>(null);
   const effort = session.run?.effort ?? session.sets[0]?.effort;
   return (
     <>
-      <Text style={s.name}>{session.name}</Text>
-      <Text style={s.copy}>
-        {[sessionTime(session), session.place].filter(Boolean).join(' · ')}
-      </Text>
-      <Text style={[s.buttonText, { color: mint }]}>{metrics(session)}</Text>
-      {!!effort && <Text style={s.copy}>Effort · {effort}/10</Text>}
-      {!!session.comment && (
-        <Text selectable style={s.copy}>
-          {session.comment}
-        </Text>
+      <View style={{ gap: 12 }}>
+        <View style={{ gap: 4 }}>
+          <Text accessibilityRole="header" aria-level={2} style={s.title}>{session.name}</Text>
+          <Text style={s.copy}>{[sessionTime(session), session.place].filter(Boolean).join(' · ')}</Text>
+        </View>
+        <View style={{ backgroundColor: inset, borderRadius: 12, padding: 12, gap: 4 }}>
+          <Text style={[s.buttonText, { fontVariant: ['tabular-nums'] }]}>{metrics(session)}</Text>
+          {!!effort && <Text style={s.copy}>{t('Effort')} · {effort}/10</Text>}
+        </View>
+        {!!session.comment && <Text selectable style={s.copy}>{session.comment}</Text>}
+      </View>
+      {!!session.sets.length && (
+        <View style={{ gap: 4 }}>
+          {session.sets.map((set, index) => (
+            <View key={index} style={{ gap: 4 }}>
+              {session.sets[index - 1]?.lift !== set.lift && (
+                <View style={{ gap: 4, paddingTop: index ? 12 : 0, paddingBottom: 4 }}>
+                  <Text accessibilityRole="header" aria-level={2} style={s.name}>{t(set.lift)}</Text>
+                  {session.exerciseNotes?.filter(({ lift }) => lift === set.lift).map(({ note }) => (
+                    <Text key={set.lift} selectable style={s.copy}>{note}</Text>
+                  ))}
+                </View>
+              )}
+              <View style={{ paddingVertical: 4, gap: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: line }}>
+                <View style={[s.row, { alignItems: 'flex-start', justifyContent: 'space-between' }]}>
+                  <Text style={s.copy}>{t('Set')} {set.setNumber ?? index + 1}</Text>
+                  <Text style={[s.copy, { color: ink, flexShrink: 1, textAlign: 'right', fontVariant: ['tabular-nums'] }]}>
+                    {setLabel(set)}
+                  </Text>
+                </View>
+                {!!set.note && <Text selectable style={s.copy}>{set.note}</Text>}
+              </View>
+            </View>
+          ))}
+        </View>
       )}
-      <View ref={recapPanel} tabIndex={-1} aria-live="polite" style={s.card}>
-        <Text style={s.label}>{t('AI RECAP')}</Text>
+      <View ref={recapPanel} tabIndex={-1} aria-live="polite" style={{ gap: 8 }}>
+        <Text accessibilityRole="header" aria-level={2} style={s.label}>{t('AI RECAP')}</Text>
         <Recap
           session={session}
           onRetry={() => {
@@ -111,26 +136,6 @@ export function SessionDetails({ session }: { session: Session }) {
           }}
         />
       </View>
-      {session.sets.map((set, index) => (
-        <View key={index} style={{ gap: 4 }}>
-          {session.sets[index - 1]?.lift !== set.lift && (
-            <>
-              <Text style={s.name}>{set.lift}</Text>
-              {session.exerciseNotes?.filter(({ lift }) => lift === set.lift).map(({ note }) => (
-                <Text key={set.lift} selectable style={s.copy}>{note}</Text>
-              ))}
-            </>
-          )}
-          <Text style={s.copy}>
-            Set {set.setNumber ?? index + 1} · {setLabel(set)}
-          </Text>
-          {!!set.note && (
-            <Text selectable style={[s.copy, { color: mint }]}>
-              {set.note}
-            </Text>
-          )}
-        </View>
-      ))}
     </>
   );
 }

@@ -5,6 +5,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { circleProfileLimits, circleZones, fitsZone, freshFix, intents, nearbyMode, publicCard, zone } from './src/LiveGymSession.ts';
 import { distanceMetres, nearbyRadius } from './src/circleVenues.ts';
+import { workoutInviteCommentLimit } from './src/workoutInvite.ts';
 
 class Unavailable extends Error {}
 function requireState(ok) {
@@ -56,7 +57,14 @@ export async function social(db, id, action, body, time = Date.now, allowNearby 
   }
   if (action === 'partners') {
     const list = await links.where('ids', 'array-contains', id).get();
-    const partners = list.docs.flatMap((doc) => doc.data().people?.filter((p) => p.id !== id) ?? []);
+    const now = time();
+    const partners = list.docs.flatMap((doc) => {
+      const { people, blocked, workoutInvite } = doc.data();
+      if (blocked || !people) return [];
+      return people.filter((p) => p.id !== id).map((p) =>
+        workoutInvite?.at > now ? { ...p, workoutInvite } : p,
+      );
+    });
     if (!partners.length) return { partners };
     const profiles = await db.getAll(...partners.map((p) => db.collection('circleProfiles').doc(p.id)));
     const details = new Map(profiles.map((doc) => [doc.id, doc.data()]));
@@ -64,6 +72,40 @@ export async function social(db, id, action, body, time = Date.now, allowNearby 
       const circleProfile = details.get(p.id);
       return circleProfile ? { ...p, bio: circleProfile.bio, tags: circleProfile.tags } : p;
     }) };
+  }
+  if (action === 'workoutinvite') {
+    const peer = body.id;
+    requireState(typeof peer === 'string' && /^[a-f0-9]{64}$/.test(peer) && peer !== id);
+    const ref = link(peer);
+    return db.runTransaction(async (tx) => {
+      const relation = (await tx.get(ref)).data();
+      requireState(relation?.people?.length === 2 && !relation.blocked &&
+        relation.people.some((person) => person.id === id) &&
+        relation.people.some((person) => person.id === peer));
+      const now = time();
+      const current = relation.workoutInvite;
+      let workoutInvite = null;
+      if (body.action === 'send') {
+        requireState(!(current?.at > now) && Number.isSafeInteger(body.at) &&
+          body.at > now && body.at <= 8640000000000000 &&
+          typeof body.routine === 'string' && body.routine.trim() && body.routine.length <= 256 &&
+          (body.comment === undefined ||
+            (typeof body.comment === 'string' && body.comment.length <= workoutInviteCommentLimit)));
+        const comment = body.comment?.trim();
+        workoutInvite = { id: randomUUID(), from: id, at: body.at, routine: body.routine.trim(), accepted: false };
+        if (comment) workoutInvite.comment = comment;
+      } else {
+        requireState(current?.at > now && current.id === body.inviteId);
+        if (body.action === 'accept' || body.action === 'decline') {
+          requireState(current.from === peer && !current.accepted);
+          if (body.action === 'accept') workoutInvite = { ...current, accepted: true };
+        } else {
+          requireState(body.action === 'cancel' && (current.from === id || current.accepted));
+        }
+      }
+      tx.update(ref, { workoutInvite });
+      return { workoutInvite };
+    });
   }
   if (action === 'observe' || action === 'status') {
     const anywhere = body.gym === nearbyMode;

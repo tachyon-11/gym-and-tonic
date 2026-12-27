@@ -58,7 +58,9 @@ type Visit = {
 };
 export type CircleProfile = { bio: string; tags: string[] };
 export const circleProfileLimits = { bio: 160, tag: 24, tags: 2 };
-export type Partner = Pick<Member, 'id' | 'name' | 'photo'> & Partial<CircleProfile>;
+export type Partner = Pick<Member, 'id' | 'name' | 'photo'> & Partial<CircleProfile> & {
+  workoutInvite?: import('./workoutInvite').WorkoutInvite;
+};
 export type Pairing = {
   code: string;
   expires: number;
@@ -69,6 +71,7 @@ export type Pairing = {
 type Replies = {
   partners: { partners: Partner[] };
   circleprofile: CircleProfile;
+  workoutinvite: { workoutInvite: import('./workoutInvite').WorkoutInvite | null };
   invite: Pairing;
   scan: Pairing;
   poll: Pairing;

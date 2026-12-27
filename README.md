@@ -1,5 +1,43 @@
 # Gym & Tonic
 
+Android-first workout logging and training-partner planning for the Sarvam
+Year-End Hackathon's **Hit the Gym** track.
+
+## Watch the demos
+
+| Around: find a training partner | Circle: plan a workout |
+| --- | --- |
+| <img src="docs/demo/around.png" width="210" alt="Around roster grouped by training availability"> | <img src="docs/demo/circle.png" width="210" alt="Circle workout invite with a date, time, routine and comment"> |
+
+| Train: log a workout | Session details: review your sets |
+| --- | --- |
+| <img src="docs/demo/train.png" width="210" alt="Train overview with weekly load and recent sessions"> | <img src="docs/demo/session-details.png" width="210" alt="Session details with workout totals, exercises and recorded sets"> |
+
+- [Circle demo (WebM)](docs/demo/circle-invite.webm): Pick a time, find a routine,
+  and send a demo invite with a comment.
+- [Train demo (WebM)](docs/demo/train-workout.webm): Start from a saved routine,
+  log three sets, and see the saved workout and updated weekly load.
+
+These Light-mode captures use fictional data in the mobile-web Demo mode. They don't
+show live partner delivery or make Sarvam API calls.
+
+## Try it locally
+
+With Node.js 24.2 or later:
+
+```sh
+npm ci
+npm start -- --localhost --port 8081
+```
+
+Open [localhost:8081](http://localhost:8081) and turn on **Demo mode** in
+**Around**. The flows above don't require a sign-in or API key.
+
+To try the Sarvam integration, follow [the local voice setup](#optional-sarvam-features)
+and open **Train → Log session → Strength**. Dictate a set, review the draft,
+and confirm before saving. The local proxy also powers Tonic's coach replies,
+translation and spoken playback.
+
 ## Expo integration branch: Android test build
 
 The main tabs are Around, Circle, Train and Progress. Around groups people by
@@ -96,6 +134,24 @@ including matching (intent/goal hints rather than Prism). To run this alternativ
    Check My training partners after leaving. Manage → Remove opens a
    confirmation before disconnecting both accounts; Block also prevents
    future pairing and mutual discovery.
+   The calendar icon beside a partner lets you propose a workout date,
+   time and routine. The floating clock picks hours and minutes. Open
+   the routine picker to search saved routines or create one in the
+   routine editor and return to the invite. The partner can accept or decline in
+   Circle. **Upcoming workouts**, just below **Find a partner nearby**, groups confirmed,
+   received, and sent invites. Received and Sent start collapsed. Tap **View**
+   on an expanded row to open it. Reopen Circle
+   or use Refresh to see changes. Each pair can have
+   one upcoming invitation or plan. The service shares the routine name,
+   scheduled time and any optional comment (up to 160 characters), not
+   exercises, workout history or location. Times
+   display in each person's local time zone. Demo invites are local only;
+   live invites require the current Circle service. On Android, enable local
+   reminders from **Upcoming workouts**. Once Circle sees a confirmed session,
+   this device schedules a notification for 30 minutes before the start. Android
+   may delay it, and cancellations on another device only clear it after Circle
+   refreshes here. Demo and pending invites do not schedule reminders. No push
+   notifications are sent.
    With a new Android build and NFC enabled, you can also select
    **Tap to connect**. Choose **Share by tap** on a phone that supports
    host card emulation and **Read a tap** on the other NFC phone. Hold the
@@ -184,8 +240,7 @@ effort was not recorded. Exercise variants without a matching catalog
 entry remain unclassified. The original demo notes below describe the
 Expo features before the navigation changes.
 
-Local Expo demo. Use Node 24, `npm ci`, then `npm start -- --localhost --port 8081`.
-Open http://localhost:8081 in the VS Code integrated browser. For an Android
+Follow [the local setup](#try-it-locally) for the web demo. For an Android
 emulator, install Android Studio and platform tools, start a virtual device
 from Device Manager, and press `a` in the Expo terminal. For Expo Go on a
 phone, start Expo with `npm start -- --lan` on a trusted network instead.

@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ComponentProps } from 'react';
 import { Feather } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useLanguage } from './Language';
 
 function makeTheme(dark: boolean) {
@@ -62,6 +62,8 @@ function makeTheme(dark: boolean) {
       minHeight: 48,
     },
     buttonText: { color: ink, fontWeight: '600', fontSize: 14, lineHeight: 20 },
+    fieldButton: { backgroundColor: inset, borderRadius: 12, justifyContent: 'space-between' },
+    fieldValue: { fontSize: 16, lineHeight: 22, fontWeight: '400', textAlign: 'left' },
     input: {
       backgroundColor: inset,
       color: ink,
@@ -85,6 +87,7 @@ export function Button({
   accessibilityLabel = title,
   icon,
   iconOnly = false,
+  iconAfter = false,
   onPress,
   active = false,
   outlined = false,
@@ -92,11 +95,13 @@ export function Button({
   disabled = false,
   translateTitle = true,
   style,
+  textStyle,
 }: {
   title: string;
   accessibilityLabel?: string;
   icon?: ComponentProps<typeof Feather>['name'];
   iconOnly?: boolean;
+  iconAfter?: boolean;
   onPress: () => void;
   active?: boolean;
   outlined?: boolean;
@@ -104,6 +109,7 @@ export function Button({
   disabled?: boolean;
   translateTitle?: boolean;
   style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
 }) {
   const { s, mint, onMint, tint, inset, muted } = useTheme();
   const { t } = useLanguage();
@@ -124,7 +130,7 @@ export function Button({
       style={({ pressed }) => [
         s.button,
         style,
-        icon && { flexDirection: 'row', gap: 8, minHeight: 48 },
+        icon && { flexDirection: iconAfter ? 'row-reverse' : 'row', gap: 8, minHeight: 48 },
         iconOnly && { minWidth: 48 },
         { borderWidth: 1, borderColor: (selected || outlined) && !disabled ? mint : 'transparent' },
         (selected || (hovered && !active)) && { backgroundColor: tint },
@@ -136,7 +142,7 @@ export function Button({
     >
       {icon && <Feather name={icon} size={18} color={foreground ?? mint} />}
       {!iconOnly && (
-        <Text style={[s.buttonText, { flexShrink: 1, textAlign: 'center' }, foreground && { color: foreground }]}>
+        <Text style={[s.buttonText, { flexShrink: 1, textAlign: 'center' }, textStyle, foreground && { color: foreground }]}>
           {translateTitle ? t(title) : title}
         </Text>
       )}
