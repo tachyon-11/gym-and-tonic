@@ -1341,6 +1341,7 @@ export function Sheet({
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           s.body,
+          session && { gap: 20, paddingBottom: 24 },
           canDictate && !expanded && { paddingBottom: 90 },
         ]}
       >
@@ -1388,8 +1389,8 @@ export function Sheet({
           Platform.OS === 'web' && !workout && { alignSelf: 'center', width: '100%', maxWidth: 520 },
         ]}
       >
-        {!workout && <View style={[s.row, { paddingHorizontal: 16, paddingTop: 16 }]}>
-          <Text accessibilityRole="header" style={[s.title, s.fill]}>
+        {!workout && <View style={[s.row, { paddingHorizontal: session ? 20 : 16, paddingTop: session ? 8 : 16 }]}>
+          <Text accessibilityRole="header" style={[session ? s.label : s.title, s.fill]}>
             {t(title)}
           </Text>
           <Pressable
@@ -1397,7 +1398,7 @@ export function Sheet({
             accessibilityLabel={t('Close')}
             accessibilityRole="button"
             onPress={requestClose}
-            style={{ padding: 10 }}
+            style={{ padding: session ? 12 : 10 }}
           >
             <Feather name="x" size={24} color={ink} />
           </Pressable>

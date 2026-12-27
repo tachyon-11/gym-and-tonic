@@ -5,16 +5,20 @@ Year-End Hackathon's **Hit the Gym** track.
 
 ## Watch the demos
 
-| Around: find a training partner | Circle: plan a workout | Train: log a workout |
-| --- | --- | --- |
-| <img src="docs/demo/around.png" width="210" alt="Around roster grouped by training availability"> | <img src="docs/demo/circle.png" width="210" alt="Circle workout invite with a date, time, routine and comment"> | <img src="docs/demo/train.png" width="210" alt="Train overview with weekly load and recent sessions"> |
+| Around: find a training partner | Circle: plan a workout |
+| --- | --- |
+| <img src="docs/demo/around.png" width="210" alt="Around roster grouped by training availability"> | <img src="docs/demo/circle.png" width="210" alt="Circle workout invite with a date, time, routine and comment"> |
+
+| Train: log a workout | Session details: review your sets |
+| --- | --- |
+| <img src="docs/demo/train.png" width="210" alt="Train overview with weekly load and recent sessions"> | <img src="docs/demo/session-details.png" width="210" alt="Session details with workout totals, exercises and recorded sets"> |
 
 - [Circle demo (WebM)](docs/demo/circle-invite.webm): Pick a time, find a routine,
   and send a demo invite with a comment.
 - [Train demo (WebM)](docs/demo/train-workout.webm): Start from a saved routine,
   log three sets, and see the saved workout and updated weekly load.
 
-These mobile-web recordings use fictional data in Demo mode. They don't
+These Light-mode captures use fictional data in the mobile-web Demo mode. They don't
 show live partner delivery or make Sarvam API calls.
 
 ## Try it locally
