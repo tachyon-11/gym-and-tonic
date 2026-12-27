@@ -1300,7 +1300,7 @@ export function Sheet({
 }) {
   const { t } = useLanguage();
   const { s, mint, ink, surface, onMint, scrim } = useTheme();
-  const { open, saving, p } = usePreview();
+  const { open, saving, p, demoMode } = usePreview();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const closeControl = useRef<ComponentRef<typeof Pressable>>(null);
@@ -1462,6 +1462,12 @@ export function Sheet({
                 <Button key={r.name} title={r.name} translateTitle={!p.templates?.[r.name]} onPress={() => open('Workout', i)} />
               ))}
               <Button active title="+ Create routine" onPress={() => open('Create routine')} />
+              {(demoMode || Platform.OS === 'android') && (
+                <Button title="Start a run" icon="activity" outlined onPress={() => {
+                  closeSheet();
+                  router.push('/run-helper');
+                }} />
+              )}
             </>
           ) : title === 'Equipment' ? <Equipment /> : null,
         )}

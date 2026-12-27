@@ -32,11 +32,13 @@
       "expo-audio",
       "expo-notifications",
       "./plugins/withWearableAccess",
+      ["react-native-ble-plx", { "neverForLocation": true }],
       ["expo-camera", { "cameraPermission": "Scan a training partner’s QR code.", "recordAudioAndroid": false }],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Use your location to label workouts with the nearby area and find gym partners when you join live discovery."
+          "isAndroidForegroundServiceEnabled": true,
+          "locationWhenInUsePermission": "Use your location to track outdoor run pace and distance, label workouts, and find gym partners when you join live discovery."
         }
       ],
       "expo-router",

@@ -83,7 +83,7 @@ export function useTonicRequest() {
   );
 }
 
-export function useSpokenReply(text: string, notify: (message: string) => void) {
+export function useSpokenReply(text: string, notify: (message: string) => void, background = false) {
   const { language } = useLanguage();
   const tonicRequest = useTonicRequest();
   useEffect(() => {
@@ -119,11 +119,26 @@ export function useSpokenReply(text: string, notify: (message: string) => void) 
         player.onerror = fallback;
         await player.play();
       } else {
+        if (background) {
+          await setAudioModeAsync({ shouldPlayInBackground: true, interruptionMode: 'doNotMix' });
+          if (request.signal.aborted) {
+            await setAudioModeAsync({ shouldPlayInBackground: false });
+            return;
+          }
+        }
         const player = createAudioPlayer(uri);
-        stop = () => player.remove();
+        stop = () => {
+          player.remove();
+          if (background) void setAudioModeAsync({ shouldPlayInBackground: false }).catch(console.warn);
+        };
         player.addListener('playbackStatusUpdate', (status) => {
           if (status.error) fallback();
+          else if (background && status.didJustFinish) {
+            stop();
+            stop = () => {};
+          }
         });
+        if (background) player.setActiveForLockScreen(true, { title: 'Run Helper' });
         player.play();
       }
     }
@@ -132,7 +147,7 @@ export function useSpokenReply(text: string, notify: (message: string) => void) 
       request.abort();
       stop();
     };
-  }, [text, notify, language, tonicRequest]);
+  }, [text, notify, language, tonicRequest, background]);
 }
 
 export function Microphone({

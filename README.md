@@ -197,6 +197,33 @@ In Progress, use View chart data for muscle counts or weekly exercise values.
 
 ## Connecting a wearable on Android
 
+### Run Helper: live pace and heart rate
+
+Open **Train → Start workout → Start a run** and set your distance and target pace.
+A new Android build uses precise phone GPS
+with an ongoing notification so tracking can continue with the screen locked.
+For Fitbit Air, open **Google Health → Connections → Fitbit Air → Share heart
+rate**, tap **Get started**, then choose your sensor in Gym & Tonic. GPS works
+without a sensor. If the heart-rate signal drops, the app stops using that reading.
+
+Spoken cues are off by default. They use Sarvam Bulbul in the language selected
+in **Profile → Language**, with device speech as a fallback. Web Demo mode
+needs `npm run voice` for Bulbul; Android uses the hosted voice service.
+Turn spoken cues on before starting to hear kilometre
+updates and sustained deviations from your target pace.
+Encouragement is folded into occasional kilometre updates or played after
+five quiet minutes when your current pace is on target. Sarvam receives cue
+text, never the GPS route or raw BPM.
+Heart rate is displayed only; there are no heart-rate alerts. Tap **Mute voice** or **End run** at
+any time. Leaving the Run Helper ends tracking; this first version does not
+save runs. Use **Log session** if you want to keep a record.
+
+To try the same flow without permissions or hardware, turn on **Demo mode** in
+Around, dismiss the sleep check-in, then open **Train → Start workout → Start a run**. Demo
+pace and heart rate are simulated and progress runs at 10× speed.
+
+### Sleep check-ins and daily steps
+
 In a new native Android build, open **Profile → Wearable data → Connect wearable** to grant read-only
 access to sleep through [Android Health Connect](https://developer.android.com/health-and-fitness/health-connect/get-started).
 New builds require Android 8 or later. Health Connect itself is built into Android 14+ and can be installed on supported Android 9–13 phones. To
