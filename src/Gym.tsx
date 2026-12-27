@@ -132,6 +132,7 @@ export function BottomSheet({
           </Pressable>
           <ScrollView
             style={{ flexShrink: 1, minHeight: 0 }}
+            showsVerticalScrollIndicator={!centered || !footer}
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
             contentContainerStyle={{
@@ -149,7 +150,7 @@ export function BottomSheet({
                 flexShrink: 0,
                 paddingHorizontal: 20,
                 paddingTop: 8,
-                paddingBottom: Math.max(20, safe.bottom + 12),
+                paddingBottom: centered ? 16 : Math.max(20, safe.bottom + 12),
               }}
             >
               {footer}
@@ -163,10 +164,12 @@ export function BottomSheet({
       ref={dialog}
       aria-label={title}
       onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         close();
       }}
       onKeyDown={(event) => {
+        if (event.target instanceof Element && event.target.closest('dialog') !== event.currentTarget) return;
         if (event.key === 'Escape') {
           event.preventDefault();
           event.stopPropagation();

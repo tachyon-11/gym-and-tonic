@@ -96,6 +96,17 @@ including matching (intent/goal hints rather than Prism). To run this alternativ
    Check My training partners after leaving. Manage → Remove opens a
    confirmation before disconnecting both accounts; Block also prevents
    future pairing and mutual discovery.
+   The calendar icon beside a partner lets you propose a workout date,
+   time and routine. The floating clock picks hours and minutes. Choose a
+   saved routine or create one in the routine
+   editor and return to the invite. The partner can accept or decline in
+   Circle; reopen Circle or use Refresh to see changes. Each pair can have
+   one upcoming invitation or plan. The service shares the routine name,
+   scheduled time and any optional comment (up to 160 characters), not
+   exercises, workout history or location. Times
+   display in each person's local time zone. Demo invites are local only;
+   live invites require the current Circle service and do not send push
+   notifications.
    With a new Android build and NFC enabled, you can also select
    **Tap to connect**. Choose **Share by tap** on a phone that supports
    host card emulation and **Read a tap** on the other NFC phone. Hold the

@@ -19,6 +19,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Slot, router, usePathname } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { appearances, sample, type Profile } from '../session';
+import type { WorkoutInvite } from '../workoutInvite';
 import { PreviewContext, routinesFor, type Panel, type SessionDraft } from '../preview';
 import { Sheet } from '../Sheet';
 import { recapKey, savedSessions, shortSummary, summaryInput, type Session } from '../history';
@@ -121,11 +122,13 @@ function App({
   const [refresh, setRefresh] = useState(0);
   const [pendingSession, setPendingSession] = useState<SessionDraft>();
   const [demoFriends, setDemoFriends] = useState<string[]>(() => demoMode ? ['kabir', 'tara'] : []);
+  const [demoInvites, setDemoInvites] = useState<Record<string, WorkoutInvite | null>>({});
   const [blocked, setBlocked] = useState<string[]>([]);
   const [panel, setPanel] = useState<{
     title: Panel;
     routine: number;
     session?: Session;
+    onRoutineCreated?: (name: string) => void;
   }>();
   const [summaries, setSummaries] = useState<Record<string, { text?: string; error?: string }>>({});
   const [lastSaved, setLastSaved] = useState<Session>();
@@ -314,7 +317,7 @@ function App({
       setStatus('ready');
     }
   }
-  function open(title: Panel, routine = 0) {
+  function open(title: Panel, routine = 0, onRoutineCreated?: (name: string) => void) {
     if (
       pendingSession &&
       (title === 'Workout' || title === 'Start workout' || title === 'Log session')
@@ -322,7 +325,7 @@ function App({
       setError('Save or discard the current session before starting another.');
       return;
     }
-    setPanel({ title, routine });
+    setPanel({ title, routine, onRoutineCreated });
   }
   if (
     account &&
@@ -347,12 +350,17 @@ function App({
           token: account?.token,
           demoMode,
           demoFriends,
+          demoInvites,
+          setDemoInvite: (id, invite) => setDemoInvites((current) => ({ ...current, [id]: invite })),
           blocked,
           hideBlocked: (id) => setBlocked((ids) => [...ids, id]),
-          setDemoFriend: (id, added) =>
+          setDemoFriend: (id, added) => {
+            if (!added) setDemoInvites((current) => ({ ...current, [id]: null }));
             setDemoFriends((ids) =>
-              added ? [...new Set([...ids, id])] : ids.filter((item) => item !== id),
-            ),
+              added ? [...new Set([...ids, id])]               : ids.filter((item) => item !== id),
+            );
+          },
+          panelOpen: !!panel,
           showSession,
           summaries,
           summarize,

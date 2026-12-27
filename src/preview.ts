@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 import type { Profile } from './session';
 import type { Session } from './history';
 import { exerciseCatalog } from './sets';
+import type { WorkoutInvite } from './workoutInvite';
 
 const routines = [
   {
@@ -64,6 +65,8 @@ type Preview = {
   hideBlocked: (id: string) => void;
   demoFriends: string[];
   setDemoFriend: (id: string, added: boolean) => void;
+  demoInvites: Record<string, WorkoutInvite | null>;
+  setDemoInvite: (id: string, invite: WorkoutInvite | null) => void;
   token?: () => Promise<string>;
   p: Profile;
   saved: Profile;
@@ -78,7 +81,8 @@ type Preview = {
   saving: boolean;
   saveError: string;
   showTrainActions: boolean;
-  open: (panel: Panel, routine?: number) => void;
+  panelOpen: boolean;
+  open: (panel: Panel, routine?: number, onRoutineCreated?: (name: string) => void) => void;
 };
 export const PreviewContext = createContext<Preview | null>(null);
 export function usePreview() {

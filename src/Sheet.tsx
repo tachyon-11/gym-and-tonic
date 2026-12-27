@@ -237,6 +237,7 @@ type EditorProps = {
   help: string;
   setHelp: (value: string) => void;
   onDraftChange: (dirty: boolean) => void;
+  onRoutineCreated?: (name: string) => void;
   renderBody: (content: ReactNode) => ReactNode;
 };
 
@@ -366,7 +367,7 @@ function WorkoutClock({ start, end }: { start: number; end?: number }) {
   );
 }
 
-function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onDraftChange, renderBody }: EditorProps) {
+function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onDraftChange, onRoutineCreated, renderBody }: EditorProps) {
   const tonicRequest = useTonicRequest();
   const { t } = useLanguage();
   const { s, mint, muted, ink, inset } = useTheme();
@@ -611,9 +612,11 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
     })));
     setError('');
     finishing.current = true;
-    if (await saveRoutine(name.trim() || moves.join(' + '), plan)) {
+    const routineName = name.trim() || moves.join(' + ');
+    if (await saveRoutine(routineName, plan)) {
+      onRoutineCreated?.(routineName);
       close();
-      router.navigate('/routines');
+      if (!onRoutineCreated) router.navigate('/routines');
     } else finishing.current = false;
   }
   async function log(updateTemplate?: boolean) {
@@ -1276,11 +1279,13 @@ export function Sheet({
   title,
   routine,
   session,
+  onRoutineCreated,
   close,
 }: {
   title: Panel;
   routine: number;
   session?: Session;
+  onRoutineCreated?: (name: string) => void;
   close: () => void;
 }) {
   const { t } = useLanguage();
@@ -1410,6 +1415,7 @@ export function Sheet({
         )}
         {editor ? (
           <Editor
+            onRoutineCreated={onRoutineCreated}
             title={title}
             routine={routine}
             close={closeSheet}
