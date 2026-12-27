@@ -62,6 +62,8 @@ function makeTheme(dark: boolean) {
       minHeight: 48,
     },
     buttonText: { color: ink, fontWeight: '600', fontSize: 14, lineHeight: 20 },
+    fieldButton: { backgroundColor: inset, borderRadius: 12, justifyContent: 'space-between' },
+    fieldValue: { fontSize: 16, lineHeight: 22, fontWeight: '400', textAlign: 'left' },
     input: {
       backgroundColor: inset,
       color: ink,
@@ -85,6 +87,7 @@ export function Button({
   accessibilityLabel = title,
   icon,
   iconOnly = false,
+  iconAfter = false,
   onPress,
   active = false,
   outlined = false,
@@ -98,6 +101,7 @@ export function Button({
   accessibilityLabel?: string;
   icon?: ComponentProps<typeof Feather>['name'];
   iconOnly?: boolean;
+  iconAfter?: boolean;
   onPress: () => void;
   active?: boolean;
   outlined?: boolean;
@@ -126,7 +130,7 @@ export function Button({
       style={({ pressed }) => [
         s.button,
         style,
-        icon && { flexDirection: 'row', gap: 8, minHeight: 48 },
+        icon && { flexDirection: iconAfter ? 'row-reverse' : 'row', gap: 8, minHeight: 48 },
         iconOnly && { minWidth: 48 },
         { borderWidth: 1, borderColor: (selected || outlined) && !disabled ? mint : 'transparent' },
         (selected || (hovered && !active)) && { backgroundColor: tint },

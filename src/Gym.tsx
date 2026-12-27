@@ -70,7 +70,7 @@ export function BottomSheet({
   footer?: ReactNode;
   centered?: boolean;
 }) {
-  const { surface, line, ink, scrim } = useTheme();
+  const { surface, line, ink, scrim, dark } = useTheme();
   const { t } = useLanguage();
   const safe = useSafeAreaInsets();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -199,6 +199,7 @@ export function BottomSheet({
         padding: 0,
         border: 0,
         background: 'transparent',
+        colorScheme: dark ? 'dark' : 'light',
       }}
     >
       <View style={StyleSheet.absoluteFill}>{content}</View>

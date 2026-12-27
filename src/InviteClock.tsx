@@ -22,11 +22,11 @@ export function InviteClock({ value, onChange }: { value: string; onChange: (tim
   }
 
   return (
-    <View style={[s.fill, { flexBasis: 132, gap: 4 }]}>
+    <View style={{ gap: 4 }}>
       <Text style={s.copy}>{t('Time')}</Text>
       <Button title={value || t('Choose time')} accessibilityLabel={`${t('Time')}: ${value || t('Choose time')}`}
-        translateTitle={false} icon="clock"
-        style={{ backgroundColor: inset, borderRadius: 12, justifyContent: 'flex-start' }} onPress={open} />
+        translateTitle={false} icon="clock" iconAfter
+        style={s.fieldButton} textStyle={s.fieldValue} onPress={open} />
       {draft && (
         <BottomSheet title={t('Choose time')} centered close={() => setDraft(undefined)}
           footer={

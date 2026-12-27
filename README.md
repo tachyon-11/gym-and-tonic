@@ -97,9 +97,9 @@ including matching (intent/goal hints rather than Prism). To run this alternativ
    confirmation before disconnecting both accounts; Block also prevents
    future pairing and mutual discovery.
    The calendar icon beside a partner lets you propose a workout date,
-   time and routine. The floating clock picks hours and minutes. Choose a
-   saved routine or create one in the routine
-   editor and return to the invite. The partner can accept or decline in
+   time and routine. The floating clock picks hours and minutes. Open
+   the routine picker to search saved routines or create one in the
+   routine editor and return to the invite. The partner can accept or decline in
    Circle; reopen Circle or use Refresh to see changes. Each pair can have
    one upcoming invitation or plan. The service shares the routine name,
    scheduled time and any optional comment (up to 160 characters), not

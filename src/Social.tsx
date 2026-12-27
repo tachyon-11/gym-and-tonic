@@ -324,6 +324,8 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
 type InviteChange = { action: 'send'; at: number; routine: string; comment?: string } |
   { action: 'accept' | 'decline' | 'cancel'; inviteId: string };
 
+const scheduleField = { flexBasis: 152, flexGrow: 1, minWidth: 0, gap: 4 };
+
 function WorkoutInviteSheet({ partner, invite, close, change }: {
   partner: Partner;
   invite?: WorkoutInvite;
@@ -336,6 +338,7 @@ function WorkoutInviteSheet({ partner, invite, close, change }: {
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [routine, setRoutine] = useState('');
+  const [routinePickerOpen, setRoutinePickerOpen] = useState(false);
   const [comment, setComment] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -401,35 +404,45 @@ function WorkoutInviteSheet({ partner, invite, close, change }: {
       ) : (
         <>
           <View style={{ gap: 8 }}>
-            <View style={[s.wrap, { alignItems: 'flex-end' }]}>
-              <View style={[s.fill, { flexBasis: 132, gap: 4 }]}>
+            <View style={s.wrap}>
+              <View style={scheduleField}>
                 {Platform.OS === 'web' ? (
                   <>
                     <Text style={s.copy}>{t('Date')}</Text>
                     <input aria-label={t('Date')} type="date" value={date}
                       onChange={(event) => setDate(event.target.value)}
-                      style={{ minHeight: 48, minWidth: 0, border: 0, borderRadius: 12, paddingInline: 12,
+                      style={{ minHeight: 48, minWidth: 0, boxSizing: 'border-box', border: 0, borderRadius: 12, paddingInline: 12,
                         background: inset, color: ink, colorScheme: dark ? 'dark' : 'light',
                         fontFamily: 'system-ui, sans-serif', fontSize: 16 }} />
                   </>
                 ) : <Field label="Date" value={date} onChangeText={setDate} placeholder="YYYY-MM-DD"
                   maxLength={10} style={[s.input, { minHeight: 48 }]} />}
               </View>
-              <InviteClock value={time} onChange={setTime} />
+              <View style={scheduleField}>
+                <InviteClock value={time} onChange={setTime} />
+              </View>
             </View>
             <Text style={s.copy}>{t('Times are shown in your local time zone.')}</Text>
           </View>
-          <View style={{ gap: 8 }}>
-            <Text accessibilityRole="header" style={s.name}>{t('Routine')}</Text>
-            <View style={s.wrap}>
-              {routinesFor(p).map((item) => (
-                <Button key={item.name} title={t(item.name)} translateTitle={false}
-                  style={{ backgroundColor: inset, maxWidth: '100%' }}
-                  selected={routine === item.name} onPress={() => setRoutine(item.name)} />
-              ))}
-            </View>
-            <Button title="Create routine" icon="plus" disabled={busy} style={{ alignSelf: 'flex-start', maxWidth: '100%' }}
-              onPress={() => open('Create routine', 0, setRoutine)} />
+          <View style={{ gap: 4 }}>
+            <Text style={s.copy}>{t('Routine')}</Text>
+            <Button title={t(routine || 'Choose a routine')}
+              accessibilityLabel={`${t('Routine')}: ${t(routine || 'Choose a routine')}`}
+              translateTitle={false} icon="chevron-down" iconAfter disabled={busy}
+              style={s.fieldButton} textStyle={s.fieldValue}
+              onPress={() => setRoutinePickerOpen(true)} />
+            {routinePickerOpen && (
+              <InviteRoutinePicker names={routinesFor(p).map((item) => item.name)} selected={routine}
+                close={() => setRoutinePickerOpen(false)}
+                pick={(name) => {
+                  setRoutine(name);
+                  setRoutinePickerOpen(false);
+                }}
+                create={() => {
+                  setRoutinePickerOpen(false);
+                  open('Create routine', 0, setRoutine);
+                }} />
+            )}
           </View>
           <Field label="Comment (optional)" value={comment} onChangeText={setComment} multiline
             style={[s.input, { minHeight: 64, textAlignVertical: 'top' }]}
@@ -437,6 +450,39 @@ function WorkoutInviteSheet({ partner, invite, close, change }: {
         </>
       )}
       {!!error && <Text accessibilityRole="alert" style={s.error}>{t(error)}</Text>}
+    </BottomSheet>
+  );
+}
+
+function InviteRoutinePicker({ names, selected, close, pick, create }: {
+  names: string[];
+  selected: string;
+  close: () => void;
+  pick: (name: string) => void;
+  create: () => void;
+}) {
+  const { t, language } = useLanguage();
+  const { s, inset } = useTheme();
+  const [search, setSearch] = useState('');
+  const locale = deviceLocale(language);
+  const query = search.trim().toLocaleLowerCase(locale);
+  const matches = names.filter((name) => t(name).toLocaleLowerCase(locale).includes(query));
+  const title = t('Choose a routine');
+  return (
+    <BottomSheet title={title} close={close}
+      footer={<Button title="Create routine" icon="plus" outlined onPress={create} />}>
+      <Text accessibilityRole="header" style={[s.name, { paddingEnd: 40 }]}>{title}</Text>
+      <Field label="Search routines" value={search} onChangeText={setSearch}
+        autoCapitalize="none" autoCorrect={false} returnKeyType="search" />
+      <View style={{ gap: 4 }}>
+        {matches.map((name) => (
+          <Button key={name} title={t(name)} translateTitle={false}
+            icon={name === selected ? 'check-circle' : 'circle'} selected={name === selected}
+            style={{ backgroundColor: inset, borderRadius: 12, justifyContent: 'flex-start' }}
+            textStyle={{ textAlign: 'left' }} onPress={() => pick(name)} />
+        ))}
+        {!matches.length && <Text accessibilityLiveRegion="polite" style={s.copy}>{t('No matching routines.')}</Text>}
+      </View>
     </BottomSheet>
   );
 }
