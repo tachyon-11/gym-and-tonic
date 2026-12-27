@@ -15,6 +15,7 @@ import {
 } from '@react-native-firebase/firestore';
 import { GoogleSignin, isSuccessResponse } from '@react-native-google-signin/google-signin';
 import { restore } from './restore';
+import { clearOtherWorkoutReminders } from './workoutReminders';
 import type { Account, AccountProps } from './Account';
 import type { Profile } from './session';
 import type { Mutation } from './workoutSync';
@@ -87,6 +88,12 @@ export function AccountGate({ children }: AccountProps) {
       );
     });
   }, []);
+  useEffect(() => {
+    if (account === undefined) return;
+    void clearOtherWorkoutReminders(account?.uid).catch((cause) => {
+      console.warn('Could not clear old workout reminders.', cause);
+    });
+  }, [account]);
   async function login() {
     setBusy(true);
     setError('');

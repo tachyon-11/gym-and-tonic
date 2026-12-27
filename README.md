@@ -138,13 +138,20 @@ including matching (intent/goal hints rather than Prism). To run this alternativ
    time and routine. The floating clock picks hours and minutes. Open
    the routine picker to search saved routines or create one in the
    routine editor and return to the invite. The partner can accept or decline in
-   Circle; reopen Circle or use Refresh to see changes. Each pair can have
+   Circle. **Upcoming workouts**, just below **Find a partner nearby**, groups confirmed,
+   received, and sent invites. Received and Sent start collapsed. Tap **View**
+   on an expanded row to open it. Reopen Circle
+   or use Refresh to see changes. Each pair can have
    one upcoming invitation or plan. The service shares the routine name,
    scheduled time and any optional comment (up to 160 characters), not
    exercises, workout history or location. Times
    display in each person's local time zone. Demo invites are local only;
-   live invites require the current Circle service and do not send push
-   notifications.
+   live invites require the current Circle service. On Android, enable local
+   reminders from **Upcoming workouts**. Once Circle sees a confirmed session,
+   this device schedules a notification for 30 minutes before the start. Android
+   may delay it, and cancellations on another device only clear it after Circle
+   refreshes here. Demo and pending invites do not schedule reminders. No push
+   notifications are sent.
    With a new Android build and NFC enabled, you can also select
    **Tap to connect**. Choose **Share by tap** on a phone that supports
    host card emulation and **Read a tap** on the other NFC phone. Hold the

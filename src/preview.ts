@@ -68,6 +68,7 @@ type Preview = {
   demoInvites: Record<string, WorkoutInvite | null>;
   setDemoInvite: (id: string, invite: WorkoutInvite | null) => void;
   token?: () => Promise<string>;
+  accountId?: string;
   p: Profile;
   saved: Profile;
   appearance: NonNullable<Profile['appearance']>;

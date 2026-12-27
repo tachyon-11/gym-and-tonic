@@ -26,6 +26,7 @@
       "expo-font",
       ["expo-splash-screen", { "image": "./assets/plate.png", "imageWidth": 160, "backgroundColor": "#095C46" }],
       "expo-audio",
+      "expo-notifications",
       ["expo-camera", { "cameraPermission": "Scan a training partner’s QR code.", "recordAudioAndroid": false }],
       [
         "expo-location",
