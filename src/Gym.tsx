@@ -1,5 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import { Miniature } from './Brand';
+import { usesHostedPrism } from './backend';
 import { router } from 'expo-router';
 import QRCode from 'react-native-qrcode-svg';
 import { usePreview } from './preview';
@@ -360,14 +361,19 @@ export function MemberProfile({
       {comparison &&
         (fits.length ? (
           <View style={{ gap: 8 }}>
-            {demo && <Text style={s.label}>{t('Demo estimates')}</Text>}
+            {(demo || usesHostedPrism) && fits.some((fit) => fit.score !== undefined) && (
+              <View style={[s.row, { gap: 5 }]}>
+                <Feather name="zap" size={14} color={mint} />
+                <Text style={[s.label, { flexShrink: 1 }]}>{t('Powered by Sarvam AI')}</Text>
+              </View>
+            )}
             {fits.map((fit) => (
               <View key={fit.label}>
                 <View style={s.row}>
                   <Text style={[s.buttonText, s.fill]}>{fit.label}</Text>
                   {fit.score !== undefined && (
-                    <Text style={[s.buttonText, { color: mint, fontVariant: ['tabular-nums'] }]}>
-                      {fit.score}/100
+                    <Text style={[s.name, { color: mint, fontVariant: ['tabular-nums'] }]}>
+                      {fit.score}<Text style={s.copy}>/100</Text>
                     </Text>
                   )}
                 </View>

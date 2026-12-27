@@ -92,7 +92,10 @@ venue’s live check-in zone.
 
 The default Azure service handles visits, QR pairing, partner management and
 on-demand Prism comparisons together under `/api/social/*`. No Circle URL is
-needed for this deployment. A custom `EXPO_PUBLIC_API_BASE_URL` requires an
+needed for this deployment. Numeric comparisons from this service and the
+recorded Prism examples show “Powered by Sarvam AI” once per profile.
+Unscored hints and custom services do not receive this attribution.
+A custom `EXPO_PUBLIC_API_BASE_URL` requires an
 explicit `EXPO_PUBLIC_CIRCLE_URL` to enable pairing. Keep both devices on
 the same service. Paired profiles retain the shared name and photo until
 removal or blocking; these are independent of private workout history.
