@@ -90,12 +90,20 @@ venue’s live check-in zone.
 
 ### Circle service and in-person pairing
 
-The default Azure service handles visits, QR pairing, partner management and
-on-demand Prism comparisons together under `/api/social/*`. No Circle URL is
-needed for this deployment. A custom `EXPO_PUBLIC_API_BASE_URL` requires an
+The default Azure service handles visits, QR pairing, partner management,
+workout invitations and on-demand Prism comparisons under `/api/social/*`.
+No Circle URL is needed for this deployment. A custom `EXPO_PUBLIC_API_BASE_URL` requires an
 explicit `EXPO_PUBLIC_CIRCLE_URL` to enable pairing. Keep both devices on
 the same service. Paired profiles retain the shared name and photo until
 removal or blocking; these are independent of private workout history.
+
+The Python Azure Functions source lives outside this app repository. Apply
+the [workout invite patch](./deploy/azure-workout-invites.patch) with
+`git apply` from the backend root (the folder containing `voice` and
+`voice_tests`). If `git apply --reverse --check` succeeds, the patch is already
+applied. Run the backend `unittest` suite with `voice` on `PYTHONPATH` before
+deploying the existing Functions package. No settings or storage migration
+are needed.
 
 The optional [circle.mjs](./circle.mjs) pilot replaces **all** social routes,
 including matching (intent/goal hints rather than Prism). To run this alternative:
