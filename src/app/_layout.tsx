@@ -13,7 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Miniature, Wordmark } from '../Brand';
 import { Feather } from '@expo/vector-icons';
-import { demoProfile } from '../demoProfile';
+import { demoProfile, recordingDemo } from '../demoProfile';
 import { demoShortSleep, demoWearable } from '../demoWearable';
 import { readShortSleep } from '../readShortSleep';
 import type { LighterPlan } from '../lighterWorkout';
@@ -70,7 +70,7 @@ export default function Layout() {
 }
 
 function AccountSession({ account }: { account?: Account }) {
-  const [demoMode, setDemoMode] = useState(false);
+  const [demoMode, setDemoMode] = useState(recordingDemo);
   const lastSleepCheckIn = useRef('');
   const { language } = useLanguage();
   // Remount all drafts, partners and pending sync state at the mode boundary.
@@ -116,6 +116,8 @@ function App({
     demoMode ? demoProfile() : { ...sample, name: account?.name || 'Member', history: [] },
   );
   const [p, setProfile] = useState(saved);
+  const [previousWorkoutProfile, setPreviousWorkoutProfile] = useState<Profile>();
+  const [demoSlots, setDemoSlots] = useState<number[]>(() => demoMode ? [5 * 1440 + 420] : []);
   const [appearancePreference, setAppearancePreference] = useState<Profile['appearance']>();
   const appearance = appearancePreference ?? p.appearance ?? 'System';
   const scheme = useColorScheme();
@@ -131,8 +133,8 @@ function App({
   const [syncError, setSyncError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [pendingSession, setPendingSession] = useState<SessionDraft>();
-  const [demoFriends, setDemoFriends] = useState<string[]>(() => demoMode ? ['kabir', 'tara'] : []);
-  const [demoInvites, setDemoInvites] = useState<Record<string, WorkoutInvite | null>>((): Record<string, WorkoutInvite | null> => demoMode ? {
+  const [demoFriends, setDemoFriends] = useState<string[]>(() => demoMode && !recordingDemo ? ['kabir', 'tara'] : []);
+  const [demoInvites, setDemoInvites] = useState<Record<string, WorkoutInvite | null>>((): Record<string, WorkoutInvite | null> => demoMode && !recordingDemo ? {
     tara: { id: 'demo-tara', from: 'tara', at: Date.now() + 2 * 86400_000, routine: 'Upper push', accepted: false },
   } : {});
   const [blocked, setBlocked] = useState<string[]>([]);
@@ -144,6 +146,11 @@ function App({
     onRoutineCreated?: (name: string) => void;
   }>();
   const [summaries, setSummaries] = useState<Record<string, { text?: string; error?: string }>>({});
+  useEffect(() => {
+    if (!previousWorkoutProfile || panel) return;
+    const timer = setTimeout(() => setPreviousWorkoutProfile(undefined), 15000);
+    return () => clearTimeout(timer);
+  }, [previousWorkoutProfile, panel]);
   useEffect(() => {
     if (!saveNotice) return;
     const timer = setTimeout(() => setSaveNotice(undefined), 6000);
@@ -174,7 +181,7 @@ function App({
   const personalCheckInEligible = checkInEligible && (path === '/' || path === '/train') &&
     (!account || p.setupDone || !!p.history.length);
   useEffect(() => {
-    if (!checkInEligible || !demoMode) return;
+    if (!checkInEligible || !demoMode || recordingDemo) return;
     function showCheckIn() {
       const now = new Date();
       if (lastSleepCheckIn.current === now.toDateString() || !demoShortSleep(demoWearable(now).sleep, now)) return;
@@ -374,6 +381,7 @@ function App({
     try {
       if (account && draft) next = queueSession(next, draft.id);
       if (!demoMode) await AsyncStorage.setItem(storageKey, JSON.stringify(next));
+      setPreviousWorkoutProfile(voiceId || draft?.kind === 'workout' ? saved : undefined);
       setSaved(next);
       setProfile(next);
       if (draft) {
@@ -387,7 +395,7 @@ function App({
       }
       if (voiceId) {
         const session = savedSessions(next).find((item) => item.id === `android:${voiceId}`);
-        if (session) setSaveNotice({ message: 'Workout saved', session });
+        if (session) showSession(session);
       }
       if (account && next.pendingWrites?.length) setRefresh((n) => n + 1);
       return true;
@@ -431,6 +439,9 @@ function App({
           token: account?.token,
           accountId: account?.uid,
           demoMode,
+          demoSlots,
+          setDemoSlots,
+          previousWorkoutProfile,
           sleepCheckInKey,
           stepCreditKey: `${storageKey}.step-credit`,
           demoFriends,
@@ -481,7 +492,7 @@ function App({
                     {title && t(title)}
                   </Text>
                 )}
-                {title === 'Around' && (
+                {title === 'Around' && !recordingDemo && (
                   <Pressable
                     accessibilityRole="checkbox"
                     accessibilityLabel={t('Demo mode')}
@@ -599,7 +610,7 @@ function App({
                   {t(error)}
                 </Text>
               )}
-              {showQuickActions && signedIn && (
+              {showQuickActions && (signedIn || (recordingDemo && path === '/train')) && (
                 <View style={{ paddingHorizontal: 20, paddingVertical: 6 }}>
                   <VoiceLog
                     onBusy={setVoiceBusy}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, Text, View } from 'react-native';
 import { circleBase } from './backend';
 import { circleMobile } from './circleLocation';
+import { recordingDemo } from './demoProfile';
 import { pilotVenues, type Zone } from './circleVenues';
 import { LiveGym } from './LiveGym';
 import { BottomSheet, Gym, Portrait } from './Gym';
@@ -13,16 +14,21 @@ import { routinesFor, usePreview } from './preview';
 import { useLanguage } from './Language';
 import { deviceLocale } from './languages';
 import { Button, Field, useTheme } from './ui';
-import { inviteGroup, inviteTime, reminderAt, workoutInviteCommentLimit, type WorkoutInvite } from './workoutInvite';
+import { demoPlans, inviteGroup, inviteTime, localDate, localTime, mutualTimes, pastPlans, reminderAt, workoutInviteCommentLimit, type WorkoutInvite } from './workoutInvite';
+import { AvailabilitySheet, weeklyTime, WorkoutCalendar } from './WorkoutCalendar';
 import { enableWorkoutReminders, syncWorkoutReminders } from './workoutReminders';
 import { InviteClock } from './InviteClock';
 
 export function Social({ circle = false, venue, findPeople = false }: { circle?: boolean; venue?: Zone; findPeople?: boolean }) {
   const { language, t } = useLanguage();
   const { s, mint } = useTheme();
-  const { p, token, accountId, demoMode, demoFriends, setDemoFriend, demoInvites, setDemoInvite, blocked, hideBlocked } = usePreview();
+  const { p, token, accountId, demoMode, demoFriends, setDemoFriend, demoInvites, setDemoInvite, demoSlots, setDemoSlots, blocked, hideBlocked } = usePreview();
   const canDiscover = !!token && circleMobile;
   const [partners, setPartners] = useState<Partner[]>();
+  const [availability, setAvailability] = useState<number[]>([]);
+  const [sharing, setSharing] = useState(false);
+  const [calendarId, setCalendarId] = useState('');
+  const slots = demoMode ? demoSlots : availability;
   const revision = useRef(0);
   const [selected, select] = useState('');
   const [profileId, showProfile] = useState('');
@@ -47,7 +53,9 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
       .then((key) => post(key, 'partners', {}))
       .then(
         (data) => {
-          if (request === revision.current) setPartners(data.partners);
+          if (request !== revision.current) return;
+          setPartners(data.partners);
+          setAvailability(data.availability ?? []);
         },
         () => {
           if (request === revision.current) setError('Could not load training partners.');
@@ -121,7 +129,7 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
   }
 
   if (!circle) {
-    if (demoMode) return <Gym venueName={pilotVenues[0].name} findPeople={findPeople} />;
+    if (demoMode) return <Gym venueName={recordingDemo ? "Gold's Gym, Bellandur" : pilotVenues[0].name} findPeople={findPeople} />;
     return (
       <LiveGym
         p={p}
@@ -134,12 +142,14 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
       />
     );
   }
-  const demoPartners = demoMode
+  const demoPartners: Partner[] = demoMode
     ? demoPeople.filter((person) => demoFriends.includes(person.id)).map((person) => ({
       id: person.id,
       name: person.name,
       photo: person.photo,
       bio: person.bio,
+      availability: person.id === 'ujjwal' ? [5 * 1440 + 420, 6 * 1440 + 420] : undefined,
+      workoutInvite: demoInvites[person.id] ?? undefined,
       tags: (person.id === 'tara' ? ['Running', 'Weekends'] : [person.goal, person.window]).map(t),
     }))
     : [];
@@ -148,8 +158,17 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
   const sessions = demoMember && demoPartnerSessions[demoMember.id];
   const visiblePartners = demoMode ? demoPartners : partners;
   const invitePartner = visiblePartners?.find((person) => person.id === inviteId);
+  const calendar = visiblePartners?.find((person) => person.id === calendarId);
+  function plansFor(person: Partner) {
+    const invite = person.workoutInvite;
+    if (demoMode && recordingDemo && person.id === 'ujjwal') return invite?.accepted ? demoPlans : [];
+    const history = pastPlans(person.plans, invite, now).reverse();
+    if (demoMode && person.id === 'ujjwal') history.unshift(...demoPlans.filter((plan) => plan.at <= now));
+    if (invite?.accepted && invite.at > now) history.push(invite);
+    return history;
+  }
   function currentInvite(person: Partner) {
-    const invite = demoMode ? demoInvites[person.id] : person.workoutInvite;
+    const invite = person.workoutInvite;
     return invite && invite.at > now ? invite : undefined;
   }
   function inviteButton(person: Partner) {
@@ -164,10 +183,12 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
   }
   function profileButton(person: Partner) {
     const invite = currentInvite(person);
+    const [suggestion] = mutualTimes(slots, person.availability, now);
+    const match = !invite && suggestion ? `${weeklyTime(new Date(suggestion), deviceLocale(language))} ${t('works for both of you.')} · IST` : '';
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={[`${t('View profile')}: ${person.name}`, ...(person.tags ?? [])].join(', ')}
+        accessibilityLabel={[`${t('View profile')}: ${person.name}`, ...(person.tags ?? []), match].filter(Boolean).join(', ')}
         onPress={() => showProfile(person.id)}
         style={({ pressed }) => [
           s.row,
@@ -180,9 +201,10 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
         <View style={[s.fill, { gap: 4 }]}>
           <Text style={s.name}>{person.name}</Text>
           <PartnerTags tags={person.tags} />
+          {!!match && <Text style={s.buttonText}>{match}</Text>}
           {invite && (
             <Text style={s.copy}>
-              {t(invite.accepted ? 'Workout planned' : invite.from === person.id ? 'Workout invite received' : 'Workout invite pending')}
+              {t(invite.accepted ? 'Confirmed' : invite.from === person.id ? 'Workout invite received' : 'Workout invite pending')}
             </Text>
           )}
         </View>
@@ -226,7 +248,7 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
         </View>
       ))}
       {demoMode ? (
-        !demoFriends.length && (
+        !recordingDemo && !demoFriends.length && (
           <Text style={s.copy}>{t('No partners yet. Open a demo profile in Around to practise connecting.')}</Text>
         )
       ) : !canDiscover || !circleBase ? (
@@ -285,9 +307,25 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
           ))}
         </View>
       )}
-      {(demoMode || (canDiscover && !!circleBase && !error && !!partners)) && findButton}
+      {(demoMode || (canDiscover && !!circleBase && !error && !!partners)) && <>
+        {findButton}
+        <Button title={`${t('Weekly availability')} · ${slots.length}`} translateTitle={false}
+          icon="clock" outlined onPress={() => setSharing(true)} />
+      </>}
+      {sharing && <AvailabilitySheet slots={slots} close={() => setSharing(false)} save={async (next) => {
+        if (demoMode) return setDemoSlots(next);
+        if (!token) throw new Error('Sign in');
+        const result = await post(await token(), 'availability', { slots: next });
+        revision.current++;
+        setAvailability(result.availability);
+      }} />}
       {!!visiblePartners?.length && !error && (
         <View style={{ gap: 12, marginTop: 12 }}>
+          {visiblePartners.filter((person) => plansFor(person).length).map((person) => (
+            <Button key={person.id} title={`${t('Shared plans')} · ${person.name}`} icon="calendar" outlined
+              translateTitle={false} onPress={() => setCalendarId(person.id)} />
+          ))}
+          {calendar && <WorkoutCalendar name={calendar.name} plans={plansFor(calendar)} close={() => setCalendarId('')} />}
           <Text accessibilityRole="header" style={s.name}>{t('Upcoming workouts')}</Text>
           {!upcoming.length && <Text style={s.copy}>{t('No upcoming workouts or invites yet.')}</Text>}
           {(['Confirmed', 'Received', 'Sent'] as const).map((group) => {
@@ -331,22 +369,30 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
       {editingProfile && token && <CircleProfileSheet token={token} close={() => editProfile(false)} />}
       {invitePartner && (
         <WorkoutInviteSheet
-          key={invitePartner.id}
+          key={`${invitePartner.id}:${currentInvite(invitePartner)?.id ?? ''}`}
           partner={invitePartner}
+          slots={slots}
           invite={currentInvite(invitePartner)}
           close={() => setInviteId('')}
           change={async (body) => {
             if (demoMode) {
               const existing = currentInvite(invitePartner);
-              setDemoInvite(invitePartner.id, body.action === 'send'
-                ? { id: `demo-${invitePartner.id}`, from: 'demo', at: body.at, routine: body.routine, comment: body.comment, accepted: false }
-                : body.action === 'accept' && existing ? { ...existing, accepted: true } : null);
+              const id = `demo-${invitePartner.id}-${Date.now()}`;
+              if (body.action === 'send') {
+                setDemoInvite(invitePartner.id, { id, from: 'demo', at: body.at, routine: body.routine, comment: body.comment, accepted: false });
+              } else if (existing && existing.id === body.inviteId) {
+                if (body.action === 'reschedule') {
+                  setDemoInvite(invitePartner.id, { ...existing, id, from: 'demo', at: body.at, accepted: false });
+                } else {
+                  setDemoInvite(invitePartner.id, body.action === 'accept' ? { ...existing, accepted: true } : null);
+                }
+              }
             } else {
               if (!token) throw new Error('Sign in to send a workout invite.');
               const { workoutInvite } = await post(await token(), 'workoutinvite', { id: invitePartner.id, ...body });
               revision.current++;
               setPartners((list) => list?.map((person) => person.id === invitePartner.id
-                ? { ...person, workoutInvite: workoutInvite ?? undefined }
+                ? { ...person, plans: pastPlans(person.plans, person.workoutInvite, now), workoutInvite: workoutInvite ?? undefined }
                 : person));
             }
           }}
@@ -413,6 +459,7 @@ export function Social({ circle = false, venue, findPeople = false }: { circle?:
 }
 
 type InviteChange = { action: 'send'; at: number; routine: string; comment?: string } |
+  { action: 'reschedule'; at: number; inviteId: string } |
   { action: 'accept' | 'decline' | 'cancel'; inviteId: string };
 
 function formatInviteDate(at: number, language: Parameters<typeof deviceLocale>[0]) {
@@ -421,8 +468,9 @@ function formatInviteDate(at: number, language: Parameters<typeof deviceLocale>[
 
 const scheduleField = { flexBasis: 152, flexGrow: 1, minWidth: 0, gap: 4 };
 
-function WorkoutInviteSheet({ partner, invite, close, change }: {
+function WorkoutInviteSheet({ partner, slots, invite, close, change }: {
   partner: Partner;
+  slots: number[];
   invite?: WorkoutInvite;
   close: () => void;
   change: (body: InviteChange) => Promise<void>;
@@ -430,8 +478,11 @@ function WorkoutInviteSheet({ partner, invite, close, change }: {
   const { p, open, panelOpen, demoMode } = usePreview();
   const { t, language } = useLanguage();
   const { s, ink, inset, dark } = useTheme();
-  const [date, setDate] = useState('');
-  const [time, setTime] = useState('');
+  const [moving, setMoving] = useState(false);
+  const suggestions = mutualTimes(slots, partner.availability).filter((at) => at !== invite?.at);
+  const initial = invite?.at ?? suggestions[0];
+  const [date, setDate] = useState(() => initial ? localDate(new Date(initial)) : '');
+  const [time, setTime] = useState(() => initial ? localTime(new Date(initial)) : '');
   const [routine, setRoutine] = useState('');
   const [routinePickerOpen, setRoutinePickerOpen] = useState(false);
   const [comment, setComment] = useState('');
@@ -445,7 +496,7 @@ function WorkoutInviteSheet({ partner, invite, close, change }: {
     setBusy(true);
     try {
       await change(body);
-      if (body.action !== 'send' && body.action !== 'accept') close();
+      if (body.action === 'decline' || body.action === 'cancel') close();
     } catch {
       setError('Could not update the workout invite. Close, refresh Circle, and try again.');
     } finally {
@@ -456,6 +507,9 @@ function WorkoutInviteSheet({ partner, invite, close, change }: {
     const at = inviteTime(date, time);
     if (!Number.isFinite(at) || at <= Date.now()) {
       setError('Choose a valid date and time in the future.');
+    } else if (invite) {
+      if (at === invite.at) setError('Choose a different time.');
+      else void submit({ action: 'reschedule', inviteId: invite.id, at });
     } else if (!routinesFor(p).some((item) => item.name === routine)) {
       setError('Choose a routine.');
     } else {
@@ -465,17 +519,17 @@ function WorkoutInviteSheet({ partner, invite, close, change }: {
   if (panelOpen) return null;
   return (
     <BottomSheet title={title} close={busy ? () => {} : close}
-      footer={invite ? undefined : <Button title="Send workout invite" active disabled={busy} onPress={send} />}>
+      footer={invite && !moving ? undefined : <Button title="Send invite" active disabled={busy} onPress={send} />}>
       <View style={{ gap: 4, paddingEnd: 40 }}>
         <Text accessibilityRole="header" style={s.title}>{title}</Text>
         <Text style={s.copy}>{partner.name}</Text>
       </View>
-      {demoMode && <Text style={s.copy}>{t('Demo only · No invite is sent to a real person.')}</Text>}
-      {invite ? (
+      {demoMode && !recordingDemo && <Text style={s.copy}>{t('Demo only · No invite is sent to a real person.')}</Text>}
+      {invite && !moving ? (
         <>
           <View style={{ padding: 12, gap: 4, borderRadius: 12, backgroundColor: inset }}>
             <Text accessibilityRole="alert" style={s.name}>
-              {t(invite.accepted ? 'Workout planned' : incoming ? 'Workout invite received' : 'Workout invite pending')}
+              {t(invite.accepted ? 'Confirmed' : incoming ? 'Workout invite received' : 'Workout invite pending')}
             </Text>
             <Text style={s.copy}>{formatInviteDate(invite.at, language)}</Text>
             <Text style={s.copy}>{t(invite.routine)}</Text>
@@ -485,6 +539,11 @@ function WorkoutInviteSheet({ partner, invite, close, change }: {
               <Text style={s.name}>{t('Comment')}</Text>
               <Text style={s.copy}>{invite.comment}</Text>
             </View>
+          )}
+          {invite.accepted && <Button title="Reschedule" icon="calendar" outlined disabled={busy} onPress={() => setMoving(true)} />}
+          {demoMode && !incoming && !invite.accepted && (
+            <Button title={recordingDemo ? `${partner.name} · ${t('Accept')}` : 'Demo: accept as partner'}
+              active disabled={busy} onPress={() => void submit({ action: 'accept', inviteId: invite.id })} />
           )}
           {incoming && !invite.accepted ? (
             <View style={s.wrap}>
@@ -498,6 +557,18 @@ function WorkoutInviteSheet({ partner, invite, close, change }: {
         </>
       ) : (
         <>
+          {invite && <>
+            <Text style={s.name}>{t(invite.routine)} · {formatInviteDate(invite.at, language)}</Text>
+            <Text style={s.copy}>{t('This replaces the plan. Your partner must accept again.')}</Text>
+            <Button title="Cancel" disabled={busy} onPress={() => { setMoving(false); setError(''); }} />
+          </>}
+          {suggestions.map((at) => {
+            const value = new Date(at);
+            return <Button key={at} translateTitle={false}
+              title={`${weeklyTime(value, deviceLocale(language))} ${t('works for both of you.')} · IST`}
+              selected={at === inviteTime(date, time)} disabled={busy}
+              onPress={() => { setDate(localDate(value)); setTime(localTime(value)); }} />;
+          })}
           <View style={{ gap: 8 }}>
             <View style={s.wrap}>
               <View style={scheduleField}>
@@ -519,29 +590,31 @@ function WorkoutInviteSheet({ partner, invite, close, change }: {
             </View>
             <Text style={s.copy}>{t('Times are shown in your local time zone.')}</Text>
           </View>
-          <View style={{ gap: 4 }}>
-            <Text style={s.copy}>{t('Routine')}</Text>
-            <Button title={t(routine || 'Choose a routine')}
-              accessibilityLabel={`${t('Routine')}: ${t(routine || 'Choose a routine')}`}
-              translateTitle={false} icon="chevron-down" iconAfter disabled={busy}
-              style={s.fieldButton} textStyle={s.fieldValue}
-              onPress={() => setRoutinePickerOpen(true)} />
-            {routinePickerOpen && (
-              <InviteRoutinePicker names={routinesFor(p).map((item) => item.name)} selected={routine}
-                close={() => setRoutinePickerOpen(false)}
-                pick={(name) => {
-                  setRoutine(name);
-                  setRoutinePickerOpen(false);
-                }}
-                create={() => {
-                  setRoutinePickerOpen(false);
-                  open('Create routine', 0, setRoutine);
-                }} />
-            )}
-          </View>
-          <Field label="Comment (optional)" value={comment} onChangeText={setComment} multiline
-            style={[s.input, { minHeight: 64, textAlignVertical: 'top' }]}
-            maxLength={workoutInviteCommentLimit} editable={!busy} />
+          {!invite && <>
+            <View style={{ gap: 4 }}>
+              <Text style={s.copy}>{t('Routine')}</Text>
+              <Button title={t(routine || 'Choose a routine')}
+                accessibilityLabel={`${t('Routine')}: ${t(routine || 'Choose a routine')}`}
+                translateTitle={false} icon="chevron-down" iconAfter disabled={busy}
+                style={s.fieldButton} textStyle={s.fieldValue}
+                onPress={() => setRoutinePickerOpen(true)} />
+              {routinePickerOpen && (
+                <InviteRoutinePicker names={routinesFor(p).map((item) => item.name)} selected={routine}
+                  close={() => setRoutinePickerOpen(false)}
+                  pick={(name) => {
+                    setRoutine(name);
+                    setRoutinePickerOpen(false);
+                  }}
+                  create={() => {
+                    setRoutinePickerOpen(false);
+                    open('Create routine', 0, setRoutine);
+                  }} />
+              )}
+            </View>
+            <Field label="Comment (optional)" value={comment} onChangeText={setComment} multiline
+              style={[s.input, { minHeight: 64, textAlignVertical: 'top' }]}
+              maxLength={workoutInviteCommentLimit} editable={!busy} />
+          </>}
         </>
       )}
       {!!error && <Text accessibilityRole="alert" style={s.error}>{t(error)}</Text>}

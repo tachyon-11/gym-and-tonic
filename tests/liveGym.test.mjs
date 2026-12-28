@@ -99,6 +99,26 @@ test('starts hidden, uses status for edits and carries only current consent on 3
   assert.equal(snapshots.at(-1).visible, false);
 });
 
+test('visit details require independent consent and are cleared on Solo or hide', async t => {
+  const { calls, start, session } = setup(t);
+  await start();
+  const personal = {...profile, time:'Morning', days:['Tue','Sat']};
+  session.edit('Need a spot', personal, {current:'Bench press'});
+  await flush();
+  assert.deepEqual(calls.at(-1).body.profile,{...publicCard(profile),modes:['Need a spot'],current:'Bench press'});
+  session.edit('Need a spot',personal,{current:'Bench press',shareSchedule:true});
+  await flush();
+  t.mock.timers.tick(30000);
+  await flush();
+  assert.deepEqual(calls.at(-1).body.profile,{...publicCard(profile),modes:['Need a spot'],current:'Bench press',window:'Morning',frequency:'2 days a week'});
+  session.edit('Solo',personal,{current:'Bench press',shareSchedule:true});
+  await flush();
+  assert.deepEqual(calls.at(-1).body.profile,{...publicCard(profile),modes:['Solo']});
+  session.edit('Alternate',undefined,{current:'Bench press',shareSchedule:true});
+  await flush();
+  assert.deepEqual(calls.at(-1).body.profile,{modes:['Alternate']});
+});
+
 test('can publish a visit without advertising a specific intent', async t => {
   const { calls, start, session } = setup(t);
   await start();

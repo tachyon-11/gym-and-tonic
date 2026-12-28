@@ -68,7 +68,7 @@ are separate choices. Leave the screen to end the visit. Loss of network
 may leave a profile visible until its lease expires (up to five minutes).
 
 **Demo mode** is off by default. Check it beside the wordmark on Around
-to switch to Ari's temporary profile, four fictional people, recorded
+to switch to Ari's temporary profile, five fictional people, recorded
 comparisons, workouts and charts. Circle starts with Kabir and Tara as
 training partners. Tap either name for their profile and sample sessions together.
 Demo availability starts visible as **At the gym** until you choose an intent.
@@ -80,6 +80,15 @@ Show QR → Continue → Confirm adds a temporary connection without hardware.
 Uncheck it on Around or restart to discard the session and return to your own
 profile. No demo profile, workouts, connections or recaps are persisted or
 synced. Explicit AI and voice requests can still use the configured service.
+
+For the isolated six-person Bellandur rehearsal, set `EXPO_PUBLIC_RECORDING=bellandur`
+before starting Expo web on port 8081. This web-only build starts in temporary
+demo mode without the checkbox. Choose **Need a spot → Bench press** to see
+Pranjal's recorded Prism comparison with Ujjwal. Pairing and partner acceptance
+are simulated. The eight-week calendar illustrates a Saturday moved to Sunday.
+Train → Record workout requires `npm run voice` and a server-side Sarvam key:
+**Use recording** sends audio for real inference and consumes credits. Restart
+without the flag for the ordinary preview. Do not publish the rehearsal build.
 
 Around → Nearby places lists up to three named gyms or sports venues within
 25 metres, nearest first. The [pilot catalog](./src/circleVenues.ts) covers four public Bengaluru
@@ -106,7 +115,18 @@ venue’s live check-in zone.
 
 The default Azure service handles visits, QR pairing, partner management,
 workout invitations and on-demand Prism comparisons under `/api/social/*`.
-No Circle URL is needed for this deployment. A custom `EXPO_PUBLIC_API_BASE_URL` requires an
+No Circle URL is needed for this deployment. Numeric comparisons from this service and the
+recorded Prism examples show “Powered by Sarvam Prism” once per profile.
+Unscored hints and custom services do not receive this attribution.
+Around prioritizes a shared exercise and compatible intent locally. **Why this
+match?** combines visible profile facts with available comparison reasons.
+Current exercise and broad training pattern are opt-in for a visit; hiding or
+choosing Solo clears them. Circle's separate weekly availability is shared
+with all current partners until removed (up to 14 half-hour start slots in IST).
+Only exact overlaps are suggested. Rescheduling requires renewed acceptance.
+The calendar shows the current confirmed plan and up to 12 past accepted plans,
+not proof of attendance.
+A custom `EXPO_PUBLIC_API_BASE_URL` requires an
 explicit `EXPO_PUBLIC_CIRCLE_URL` to enable pairing. Keep both devices on
 the same service. Paired profiles retain the shared name and photo until
 removal or blocking; these are independent of private workout history.
@@ -115,10 +135,20 @@ The Python Azure Functions source lives outside this app repository. Apply
 the [workout invite patch](./deploy/azure-workout-invites.patch) with
 `git apply <patch-path>` from the backend root (the folder containing `voice`
 and `voice_tests`). If `git apply --reverse --check <patch-path>` succeeds, the
-patch is already applied. Run the backend `unittest` suite with `voice` on
+patch is already applied. Then apply [social plans](./deploy/azure-social-plans.patch)
+and [voice stages](./deploy/azure-voice-stages.patch) the same way before deploying.
+Run the backend `unittest` suite with `voice` on
 `PYTHONPATH`. When rebuilding the Functions ZIP, preserve the file permissions
 from the previous working package so the host can read its files. No settings
 or storage migration are needed.
+
+Deploy the backend before enabling live scheduling. Android checks `/health`
+for `voiceStages` before uploading. With support, `/voice/transcribe` (Saaras v3)
+returns a transcript and single-use, two-minute ticket for `/voice/structure`
+(Sarvam 105B). Older deployments use `/voice` without simulated progress.
+Saving reviewed sets opens Session details. New PR marks a heavier comparable
+lift with a previous best, not ties or first attempts. Train briefly compares
+weekly load and training days before and after the save.
 
 The optional [circle.mjs](./circle.mjs) pilot replaces **all** social routes,
 including matching (intent/goal hints rather than Prism). To run this alternative:

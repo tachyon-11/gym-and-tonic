@@ -1,4 +1,5 @@
-import { defaultIntent, type Comparison, type Member } from './LiveGymSession.ts';
+import { defaultIntent, type Comparison, type Member, type VisitSharing } from './LiveGymSession.ts';
+import { recordingDemo } from './demoProfile.ts';
 export type { Comparison } from './LiveGymSession';
 
 export const filters = ['Everyone', 'Alternates', 'Spotters', 'Partners'] as const;
@@ -43,8 +44,47 @@ export function availabilityGroups(people: Member[]) {
   return Array.from(groups);
 }
 
-// Recorded pilot scores for synthetic viewer Ari. A missing verdict is not a zero.
-export const examples: Record<string, Comparison> = {
+  export type MatchContext = VisitSharing & { modes: string[] };
+
+  function sameExercise(viewer: MatchContext, member: Member) {
+    return !!viewer.current && viewer.current.toLowerCase() === member.current?.toLowerCase();
+  }
+
+  export function relevantIntent(viewer: MatchContext, member: Member) {
+    if (viewer.modes.includes('Solo') || member.modes.includes('Solo')) return;
+    if (viewer.modes.includes('Need a spot') && member.modes.includes('Spotting')) return 'Spotting';
+    if (viewer.modes.includes('Spotting') && member.modes.includes('Need a spot')) return 'Need a spot';
+    return ['Alternate', 'Partner'].find(mode => viewer.modes.includes(mode) && member.modes.includes(mode));
+  }
+
+  // Only reorder explicit, compatible invitations. No predictive scores on the roster.
+  export function suggestedMember(people: Member[], viewer: MatchContext) {
+    return people.find(member => sameExercise(viewer, member) && relevantIntent(viewer, member));
+  }
+
+  export function matchFacts(viewer: MatchContext, member: Member) {
+    if (viewer.modes.includes('Solo') || member.modes.includes('Solo')) return [];
+    const facts: string[] = [];
+    if (sameExercise(viewer, member)) {
+      facts.push(viewer.current === 'Bench press' ? 'You’re both benching.' : 'You’re doing the same exercise.');
+    }
+    const intent = relevantIntent(viewer, member);
+    if (intent === 'Spotting') facts.push('{name} is happy to spot.');
+    else if (intent === 'Need a spot') facts.push('{name} needs a spot.');
+    else if (intent === 'Alternate') facts.push('You’re both open to taking turns.');
+    if (viewer.window && member.window && viewer.frequency && viewer.frequency === member.frequency) {
+      const window = (value: string) => value.toLowerCase().replace(/s$/, '');
+      facts.push(window(viewer.window) === window(member.window)
+        ? 'You train on similar schedules.' : 'Your usual training times differ.');
+    }
+    return facts;
+  }
+// Recorded examples for Pranjal (Ujjwal) and Ari (original members). Missing is not zero.
+export const examples: Partial<Record<string, Comparison>> = {
+  ujjwal: {
+    today: { score: 69, reason: 'Complementary spotting preferences' },
+    regular: { score: 76, reason: '' },
+  },
   mira: {
     today: { score: 68, reason: 'Both doing bench' },
     regular: { score: 68, reason: 'Different usual training windows' },
@@ -67,7 +107,7 @@ const base = {
   regularity: '',
   next: '',
 };
-export const demoPeople: Member[] = [
+const originalMembers: Member[] = [
   {
     ...base,
     id: 'mira',
@@ -116,6 +156,22 @@ export const demoPeople: Member[] = [
     bio: 'Weekend runner. I’m working on hip mobility between long runs.',
   },
 ];
+
+const ujjwal: Member = {
+  ...base, id: 'ujjwal', name: 'Ujjwal', modes: ['Spotting'], current: 'Bench press',
+  next: 'Incline press', note: 'Happy to spot. Just wave between sets.', bio: '',
+};
+
+const bellandur: Member[] = [
+  ujjwal,
+  { ...base, id: 'aditya', name: 'Aditya', modes: ['Spotting'], current:'Squat', window:'Evenings', note:'Finishing up at the rack. Can spot after.', bio:'' },
+  { ...base, id: 'vardhman', name:'Vardhman', modes:['Alternate'], current:'Lat pulldown', goal:'Build muscle', frequency:'5 days a week', note:'Two sets left. Happy to alternate.', bio:'' },
+  { ...base, id:'jwal', name:'Jwal', modes:['Alternate'], current:'Shoulder press', frequency:'3 days a week', note:'Taking a minute between sets.', bio:'' },
+  { ...base, id:'hardik', name:'Hardik', modes:['Partner'], current:'Deadlift', window:'Weekends', split:'Full body', frequency:'3 days a week', note:'Looking for a Saturday lifting buddy.', bio:'' },
+  { ...base, id:'shubh', name:'Shubh', modes:['Solo'], current:'Leg press', goal:'Build muscle', note:'', bio:'' },
+];
+
+export const demoPeople = recordingDemo ? bellandur : [...originalMembers, ujjwal];
 
 export const demoPartnerSessions: Partial<Record<string, { title: string; daysAgo: number }[]>> = {
   kabir: [

@@ -3,9 +3,9 @@ import { createServer } from 'node:http';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
-import { circleProfileLimits, circleZones, fitsZone, freshFix, intents, nearbyMode, publicCard, zone } from './src/LiveGymSession.ts';
+import { circleProfileLimits, circleZones, fitsZone, freshFix, intents, nearbyMode, publicCard, visitExercises, zone } from './src/LiveGymSession.ts';
 import { distanceMetres, nearbyRadius } from './src/circleVenues.ts';
-import { workoutInviteCommentLimit } from './src/workoutInvite.ts';
+import { pastPlans, validSlots, workoutInviteCommentLimit } from './src/workoutInvite.ts';
 
 class Unavailable extends Error {}
 function requireState(ok) {
@@ -20,7 +20,19 @@ function profile(input) {
   );
   const card = publicCard({ ...input, photo: `data:image/jpeg;base64,${input.photo}` });
   requireState(card);
-  return { ...card, modes: [input.modes[0]] };
+  const mode = input.modes[0];
+  const sharing = {};
+  if (mode !== 'Solo' && input.current !== undefined) {
+    requireState(visitExercises.includes(input.current));
+    sharing.current = input.current;
+  }
+  if (mode !== 'Solo' && (input.window !== undefined || input.frequency !== undefined)) {
+    requireState(['Morning', 'Afternoon', 'Evening'].includes(input.window) &&
+      typeof input.frequency === 'string' && /^(1 day|[2-7] days) a week$/.test(input.frequency));
+    sharing.window = input.window;
+    sharing.frequency = input.frequency;
+  }
+  return { ...card, ...sharing, modes: [mode] };
 }
 
 export async function social(db, id, action, body, time = Date.now, allowNearby = process.env.CIRCLE_NEARBY === '1') {
@@ -55,22 +67,33 @@ export async function social(db, id, action, body, time = Date.now, allowNearby 
     else await ref.delete();
     return details;
   }
+  const schedules = db.collection('circleAvailability');
+  if (action === 'availability') {
+    requireState(Object.keys(body).length === 1 && validSlots(body.slots));
+    if (body.slots.length) await schedules.doc(id).set({ slots: body.slots });
+    else await schedules.doc(id).delete();
+    return { availability: body.slots };
+  }
   if (action === 'partners') {
     const list = await links.where('ids', 'array-contains', id).get();
     const now = time();
     const partners = list.docs.flatMap((doc) => {
-      const { people, blocked, workoutInvite } = doc.data();
+      const { people, blocked, workoutInvite, plans } = doc.data();
       if (blocked || !people) return [];
-      return people.filter((p) => p.id !== id).map((p) =>
-        workoutInvite?.at > now ? { ...p, workoutInvite } : p,
-      );
+      const history = pastPlans(plans, workoutInvite, now);
+      return people.filter((p) => p.id !== id).map((p) => ({
+        ...p,
+        ...(workoutInvite?.at > now && { workoutInvite }),
+        ...(history.length && { plans: history }),
+      }));
     });
-    if (!partners.length) return { partners };
-    const profiles = await db.getAll(...partners.map((p) => db.collection('circleProfiles').doc(p.id)));
-    const details = new Map(profiles.map((doc) => [doc.id, doc.data()]));
-    return { partners: partners.map((p) => {
-      const circleProfile = details.get(p.id);
-      return circleProfile ? { ...p, bio: circleProfile.bio, tags: circleProfile.tags } : p;
+    const [own, ...docs] = await db.getAll(schedules.doc(id), ...partners.flatMap((p) => [
+      db.collection('circleProfiles').doc(p.id), schedules.doc(p.id),
+    ]));
+    return { availability: own.data()?.slots ?? [], partners: partners.map((p, index) => {
+      const profile = docs[2 * index].data();
+      const availability = docs[2 * index + 1].data()?.slots;
+      return { ...p, ...(profile && { bio: profile.bio, tags: profile.tags }), ...(availability && { availability }) };
     }) };
   }
   if (action === 'workoutinvite') {
@@ -85,9 +108,11 @@ export async function social(db, id, action, body, time = Date.now, allowNearby 
       const now = time();
       const current = relation.workoutInvite;
       let workoutInvite = null;
+      if (body.action === 'send' || body.action === 'reschedule') {
+        requireState(Number.isSafeInteger(body.at) && body.at > now && body.at <= 8640000000000000);
+      }
       if (body.action === 'send') {
-        requireState(!(current?.at > now) && Number.isSafeInteger(body.at) &&
-          body.at > now && body.at <= 8640000000000000 &&
+        requireState(!(current?.at > now) &&
           typeof body.routine === 'string' && body.routine.trim() && body.routine.length <= 256 &&
           (body.comment === undefined ||
             (typeof body.comment === 'string' && body.comment.length <= workoutInviteCommentLimit)));
@@ -96,14 +121,17 @@ export async function social(db, id, action, body, time = Date.now, allowNearby 
         if (comment) workoutInvite.comment = comment;
       } else {
         requireState(current?.at > now && current.id === body.inviteId);
-        if (body.action === 'accept' || body.action === 'decline') {
+        if (body.action === 'reschedule') {
+          requireState(current.accepted && current.at !== body.at);
+          workoutInvite = { ...current, id: randomUUID(), from: id, at: body.at, accepted: false };
+        } else if (body.action === 'accept' || body.action === 'decline') {
           requireState(current.from === peer && !current.accepted);
           if (body.action === 'accept') workoutInvite = { ...current, accepted: true };
         } else {
           requireState(body.action === 'cancel' && (current.from === id || current.accepted));
         }
       }
-      tx.update(ref, { workoutInvite });
+      tx.update(ref, { workoutInvite, plans: pastPlans(relation.plans, current, now) });
       return { workoutInvite };
     });
   }
