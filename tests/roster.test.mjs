@@ -7,6 +7,8 @@ import {
   demoPeople,
   examples,
   filterRoster,
+  matchFacts,
+  suggestedMember,
   status,
   toggleIntent,
 } from '../src/roster.ts';
@@ -34,22 +36,34 @@ test('group by availability without duplicating multi-interest people or exposin
   const groups = availabilityGroups([multi, solo, ...demoPeople.slice(2)]);
   assert.deepEqual(
     groups.flatMap(([, people]) => people.map((p) => p.id)),
-    ['mira', 'kabir', 'dev', 'tara'],
+    ['mira', 'kabir', 'dev', 'ujjwal', 'tara'],
   );
   assert.equal(groups[1][0], 'Solo today');
   assert.deepEqual(availabilityGroups(demoPeople)[0][1], demoPeople.slice(0, 2));
 });
 
-test('the original four people have matching filters and independent score horizons', () => {
+test('availability filters preserve the original people and independent score horizons', () => {
   const names = (filter) => filterRoster(demoPeople, filter).map((p) => p.name);
-  assert.deepEqual(names('Everyone'), ['Mira', 'Kabir', 'Dev', 'Tara']);
+  assert.deepEqual(names('Everyone'), ['Mira', 'Kabir', 'Dev', 'Tara', 'Ujjwal']);
   assert.deepEqual(names('Alternates'), ['Mira', 'Kabir']);
-  assert.deepEqual(names('Spotters'), ['Dev']);
+  assert.deepEqual(names('Spotters'), ['Dev', 'Ujjwal']);
   assert.deepEqual(names('Partners'), ['Tara']);
   assert.equal(examples.dev.today, null);
   assert.equal(examples.dev.regular.score, 32);
-  assert.deepEqual(filterRoster(demoPeople, 'Spotters', ['dev']), []);
-  assert.deepEqual(names('Spotters'), ['Dev']);
+  assert.deepEqual(filterRoster(demoPeople, 'Spotters', ['dev','ujjwal']), []);
+  assert.deepEqual(names('Spotters'), ['Dev', 'Ujjwal']);
+});
+
+test('spotting recommendations require a shared exercise and complementary non-solo intent', () => {
+  const viewer = {modes:['Need a spot'], current:'Bench press',window:'Morning',frequency:'4 days a week'};
+  const spotter = demoPeople.find(m => m.id === 'ujjwal');
+  const people = [demoPeople[0], {...spotter, current:'Squat'}, {...spotter, modes:['Solo','Spotting']}, spotter];
+  assert.equal(suggestedMember(people,viewer),spotter);
+  assert.equal(suggestedMember(people,{...viewer,current:''}),undefined);
+  assert.equal(suggestedMember(people,{...viewer,modes:['Solo','Need a spot']}),undefined);
+  assert.deepEqual(matchFacts(viewer,spotter),['You’re both benching.','{name} is happy to spot.','You train on similar schedules.']);
+  assert.deepEqual(matchFacts({...viewer,window:undefined},spotter),['You’re both benching.','{name} is happy to spot.']);
+  assert.deepEqual(matchFacts(viewer,people[2]),[]);
 });
 
 test('Solo masks invitations and preserves selections when toggled off', () => {

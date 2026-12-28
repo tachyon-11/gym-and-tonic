@@ -1,0 +1,191 @@
+diff --git a/voice/function_app.py b/voice/function_app.py
+index e9c689c..a1fcd0e 100644
+--- a/voice/function_app.py
++++ b/voice/function_app.py
+@@ -2,7 +2,9 @@ import hashlib
+ import io
+ import json
+ import os
++import secrets
+ import threading
++import time
+ import wave
+ from concurrent.futures import ThreadPoolExecutor
+ from datetime import datetime, timezone
+@@ -168,10 +170,16 @@ def normalize(text, data, unit):
+ 
+ 
+ def extract(text, unit):
++    prompt = PROMPT + f"""
++Default weight unit: {unit}. Count means repetitions of an identical set, NEVER ordinal set number.
++Unless explicitly repeated, each separate weight and reps pair is count 1. Carry forward the same
++equipment and basis across all clauses of the same exercise. Translate spoken equipment to English
++(बारबेल = Barbell); barbell loads are total. Use the exercise name without equipment. Preserve the
++original exact source substrings."""
+     response=sarvam("v2/chat/completions",json={
+         "model":"sarvam-105b","temperature":0,"max_tokens":3000,
+         "response_format":{"type":"json_object"},
+-        "messages":[{"role":"system","content":PROMPT+f"\nDefault weight unit: {unit}."},
++        "messages":[{"role":"system","content":prompt},
+                     {"role":"user","content":text}]})
+     choice=response["choices"][0]
+     if choice.get("finish_reason")=="length":
+@@ -190,11 +198,32 @@ tonic.register(app, authorize, reserve, sarvam, reply)
+ 
+ @app.route(route="health",methods=["GET"])
+ def health(req: func.HttpRequest) -> func.HttpResponse:
+-    return reply({"ready":all(os.getenv(k) for k in ("FIREBASE_PROJECT","SARVAM_API_KEY","QUOTA_ENDPOINT"))})
++    return reply({"voiceStages":True,
++                  "ready":all(os.getenv(k) for k in ("FIREBASE_PROJECT","SARVAM_API_KEY","QUOTA_ENDPOINT"))})
++
++
++def ticket_row(uid, unit, text, ticket):
++    # Only a digest is stored, never audio, transcript or a usable ticket.
++    key = hashlib.sha256(json.dumps([uid, unit, text, ticket]).encode()).hexdigest()
++    return {"PartitionKey": "voice-tickets", "RowKey": key}
+ 
+ 
+ @app.route(route="voice",methods=["POST"])
+ def voice(req: func.HttpRequest) -> func.HttpResponse:
++    return process_voice(req, "legacy")
++
++
++@app.route(route="voice/transcribe",methods=["POST"])
++def voice_transcribe(req: func.HttpRequest) -> func.HttpResponse:
++    return process_voice(req, "transcribe")
++
++
++@app.route(route="voice/structure",methods=["POST"])
++def voice_structure(req: func.HttpRequest) -> func.HttpResponse:
++    return process_voice(req, "structure")
++
++
++def process_voice(req, stage):
+     try:
+         uid=authorize(req)
+     except (jwt.PyJWTError,ValueError):
+@@ -205,10 +234,29 @@ def voice(req: func.HttpRequest) -> func.HttpResponse:
+     try:
+         if unit not in ("kg","lb"):
+             raise ValueError()
+-        chunks=split_audio(req.get_body())
+-    except (ValueError,wave.Error,EOFError):
++        if stage == "structure":
++            if len(req.get_body()) > 32000:
++                raise ValueError()
++            data = req.get_json()
++            text, ticket = data["transcript"], data["ticket"]
++            if (not isinstance(text, str) or not text.strip() or len(text) > 5000
++                    or not isinstance(ticket, str) or len(ticket) > 80
++                    or int(ticket.split(".", 1)[0]) <= time.time()):
++                raise ValueError()
++        else:
++            chunks=split_audio(req.get_body())
++    except (ValueError,KeyError,TypeError,wave.Error,EOFError):
+         return reply({"error":"Record a clear clip up to 90 seconds."},400)
+     try:
++        if stage == "structure":
++            # A transactional delete fails on a missing row, unlike delete_entity.
++            try:
++                quotas().submit_transaction([("delete", ticket_row(uid, unit, text, ticket))])
++            except TableTransactionError as exc:
++                if exc.status_code == 404:
++                    return reply({"error":"Invalid or used voice ticket."},403)
++                raise
++            return reply(extract(text,unit))
+         if not reserve(uid):
+             return reply({"error":"Voice limit reached. Use manual entry."},429)
+         if len(chunks)==1:
+@@ -218,6 +266,10 @@ def voice(req: func.HttpRequest) -> func.HttpResponse:
+                 text=" ".join(pool.map(transcribe,chunks)).strip()
+         if not text or len(text)>5000:
+             raise ValueError()
++        if stage == "transcribe":
++            ticket = f"{int(time.time()) + 120}.{secrets.token_hex(24)}"
++            quotas().create_entity(ticket_row(uid, unit, text, ticket))
++            return reply({"transcript":text, "ticket":ticket})
+         return reply(extract(text,unit))
+     except (AzureError,requests.RequestException):
+         return reply({"error":"Voice service unavailable. No changes saved."},503)
+diff --git a/voice_tests/test_voice.py b/voice_tests/test_voice.py
+index 59ffd89..3e18c11 100644
+--- a/voice_tests/test_voice.py
++++ b/voice_tests/test_voice.py
+@@ -1,3 +1,4 @@
++# Generated by AI (UnitTest MCP)
+ import json
+ import io
+ import unittest
+@@ -11,7 +12,8 @@ import function_app as api
+ class TestVoice(unittest.TestCase):
+     def test_no_auth(self):
+         req = func.HttpRequest("POST", "https://localhost/api/voice", body=b"")
+-        self.assertEqual(api.voice(req).status_code, 401)
++        for route in (api.voice, api.voice_transcribe, api.voice_structure):
++            self.assertEqual(route(req).status_code, 401)
+ 
+     def test_mixed(self):
+         text = "Bench 60 kg for 8 twice. 3 minute run."
+@@ -47,4 +49,62 @@ class TestVoice(unittest.TestCase):
+     def test_quota_before_speech(self, speech, *_):
+         req=func.HttpRequest("POST","https://localhost/api/voice",body=b"test",headers={"X-Unit":"kg"})
+         self.assertEqual(api.voice(req).status_code,429)
++        self.assertEqual(api.voice_transcribe(req).status_code,429)
+         speech.assert_not_called()
++
++    @patch.object(api, "authorize", return_value="uid")
++    @patch.object(api, "reserve", return_value=True)
++    @patch.object(api, "split_audio", return_value=[b"data"])
++    @patch.object(api, "quotas")
++    @patch.object(api, "sarvam")
++    def test_stages_and_legacy(self, sarvam, quotas, split, reserve, authorize):
++        text = "Barbell bench press. 60 pe 5, 70 pe 3, aur 80 pe ek rep."
++        groups = [dict(exercise="Bench press", equipment="Barbell", basis="total", count=1,
++                       kg=kg, reps=reps, source=source)
++                  for kg, reps, source in [(60,5,"60 pe 5"), (70,3,"70 pe 3"), (80,1,"80 pe ek rep")]]
++        speech = {"transcript": text}
++        completion = {"choices":[{"message":{"content":json.dumps({"sets":groups})}}]}
++        sarvam.side_effect = [speech, completion, speech, completion]
++        rows = []
++        quotas.return_value.create_entity.side_effect = rows.append
++
++        def consume(ops):
++            [(method, row)] = ops
++            self.assertEqual(method, "delete")
++            if row not in rows:
++                error = api.TableTransactionError()
++                error.status_code = 404
++                raise error
++            rows.remove(row)
++
++        quotas.return_value.submit_transaction.side_effect = consume
++        req = func.HttpRequest("POST", "https://localhost/api/voice/transcribe", body=b"audio")
++        response = api.voice_transcribe(req)
++        self.assertEqual(response.status_code, 200)
++        payload = json.loads(response.get_body())
++        self.assertEqual(payload["transcript"], text)
++        self.assertNotIn(text, str(rows))
++        self.assertNotIn(payload["ticket"], str(rows))
++        self.assertEqual(sarvam.call_count, 1)
++        self.assertEqual(sarvam.call_args.kwargs["data"]["model"], "saaras:v3")
++
++        def structure(data=payload, unit="kg"):
++            return api.voice_structure(func.HttpRequest("POST", "https://localhost/api/voice/structure",
++                headers={"X-Unit":unit}, body=json.dumps(data).encode()))
++
++        authorize.return_value = "another"
++        self.assertEqual(structure().status_code, 403)
++        authorize.return_value = "uid"
++        self.assertEqual(structure(unit="lb").status_code, 403)
++        self.assertEqual(structure(payload | {"transcript":"other"}).status_code, 403)
++        with patch.object(api.time, "time", return_value=api.time.time()+121):
++            self.assertEqual(structure().status_code, 400)
++        self.assertEqual(sarvam.call_count, 1)
++        draft = json.loads(structure().get_body())
++        self.assertEqual(structure().status_code, 403)
++        reserve.assert_called_once_with("uid")
++        self.assertEqual(sarvam.call_count, 2)
++        self.assertEqual(sarvam.call_args.kwargs["json"]["model"], "sarvam-105b")
++        self.assertEqual([(r["weight"],r["reps"],r["count"]) for r in draft["sets"]],
++                         [(60,5,1), (70,3,1), (80,1,1)])
++        self.assertEqual(json.loads(api.voice(req).get_body()), draft)

@@ -1,4 +1,4 @@
-import type { Entry, Profile, Run, SessionInfo } from './session';
+import { best, lifts, type Entry, type Profile, type Run, type SessionInfo } from './session.ts';
 
 export type Session = SessionInfo & {
   id: string;
@@ -57,6 +57,36 @@ export function comebackGap(profile: Profile, now: Date) {
     days.add(logged.toDateString());
   }
   return days.size >= 2 ? String(latest) : undefined;
+}
+
+function completedWeight(entry: Entry): entry is Entry & { kg: number } {
+  return entry.kg !== null && Number.isFinite(entry.kg) && entry.kg > 0 &&
+    entry.reps !== null && Number.isInteger(entry.reps) && entry.reps > 0;
+}
+
+export function personalRecords(session: Session, history: Entry[]) {
+  const records = new Map<number, number>();
+  const highest = new Map<string, { index: number; kg: number }>();
+  session.sets.forEach((entry, index) => {
+    if (!completedWeight(entry)) return;
+    // Restore converts pounds to kg and keeps different equipment/load bases in the lift name.
+    const lift = lifts.find((name) => best([entry], name)) ?? entry.lift;
+    if (entry.kg > (highest.get(lift)?.kg ?? 0)) highest.set(lift, { index, kg: entry.kg });
+  });
+  if (!highest.size) return records;
+  const time = Date.parse(session.date);
+  const day = new Date(time).toDateString();
+  const prior = history.filter((entry) => {
+    if (entry.sessionId === session.id || !completedWeight(entry)) return false;
+    const date = Date.parse(entry.date);
+    if ((session.dateOnly || entry.details?.dateOnly) && new Date(date).toDateString() === day) return false;
+    return date < time;
+  });
+  for (const [lift, { index, kg }] of highest) {
+    const previous = best(prior, lift);
+    if (previous && kg > previous) records.set(index, previous);
+  }
+  return records;
 }
 
 export function clock(seconds: number) {

@@ -63,6 +63,9 @@ export type SessionDraft = { id: string; summarize: boolean; kind: 'workout' | '
 
 type Preview = {
   demoMode: boolean;
+  demoSlots: number[];
+  setDemoSlots: (slots: number[]) => void;
+  previousWorkoutProfile?: Profile;
   sleepCheckInKey: string;
   stepCreditKey: string;
   blocked: string[];

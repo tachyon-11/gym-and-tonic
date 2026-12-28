@@ -1,0 +1,256 @@
+diff --git a/voice/social.py b/voice/social.py
+index c2dd20e..c03430b 100644
+--- a/voice/social.py
++++ b/voice/social.py
+@@ -173,7 +173,7 @@
+     raise Invalid()
+ 
+ 
+-MODES = ("Alternate", "Spotting", "Need a spot", "Partner", "Solo")
++MODES = ("Alternate", "Spotting", "Need a spot", "Partner", "Solo", "At the gym")
+ FIELDS = "name goal experience bio split window frequency note current next regularity".split()
+ 
+ 
+@@ -185,7 +185,7 @@
+             and all(m in MODES for m in modes))
+     p["modes"] = [m for m in MODES if m in modes]
+     if "Solo" in modes:
+-        p.update(modes=["Solo"], note="")
++        p.update(modes=["Solo"], note="", current="", next="", window="", frequency="")
+     for k in ("privateMatch", "privateReasons"):
+         p[k] = data.get(k, False)
+         require(type(p[k]) is bool)
+@@ -257,7 +257,7 @@
+     p, photo = profile(data.get("profile", {"modes": ["Solo"]} if not visible else None))
+     publish = bool(visible and photo and p["name"] and p["goal"] and p["experience"])
+     if not publish:
+-        p.update(name="", bio="", note="")
++        p.update(name="", bio="", note="", current="", window="", frequency="")
+     return p, photo if publish else b""
+ 
+ 
+@@ -378,32 +378,46 @@
+                 photo=base64.b64encode(row["photo"]).decode("ascii"))
+ 
+ 
+-def upcoming_workout_invite(link, now):
++def availability(owner):
++    row = get("availability", owner)
++    return json.loads(row["slots"]) if row else []
++
++
++def workout_plans(link, now):
++    plans = json.loads(link.get("plans", "[]"))
+     invite = json.loads(link.get("workoutInvite", "null"))
+-    return invite if invite and invite["at"] > now else None
++    # Include the latest expired plan on reads; archive it on the next link write.
++    if invite and invite["at"] <= now:
++        if invite["accepted"]:
++            plans = [invite, *plans[:11]]
++        invite = None
++    return invite, plans
+ 
+ 
+ def partners(owner):
+     # The Tables SDK substitutes @parameters only when space-delimited.
+     rows = table().query_entities(
+         "PartitionKey eq 'presence' and (firstId eq @owner or secondId eq @owner )",
+-        parameters={"owner": owner}, select=["RowKey"])
++        parameters={"owner": owner}, select=["RowKey", "firstId", "secondId", "source"])
+     people = []
+     now = now_ms()
+     for row in rows:
++        if not row.get("source") or owner not in (row.get("firstId"), row.get("secondId")):
++            continue
++        side = "second" if row["firstId"] == owner else "first"
++        other = row[side+"Id"]
++        slots = availability(other)
+         link = get("presence", row["RowKey"])
+-        if not link or owner not in (link.get("firstId"), link.get("secondId")):
+-            continue
+-        side = "second" if link["firstId"] == owner else "first"
+-        other = link[side+"Id"]
+-        if not blocked(owner, other):
++        if link and link.get("source") == row["source"] and not blocked(owner, other):
+             person = dict(id=other, name=link[side+"Name"],
+                           photo=base64.b64encode(link[side+"Photo"]).decode("ascii"))
+-            invite = upcoming_workout_invite(link, now)
++            if slots:
++                person["availability"] = slots
++            invite, person["plans"] = workout_plans(link, now)
+             if invite:
+                 person["workoutInvite"] = invite
+             people.append(person)
+-    return {"partners": people}
++    return {"partners": people, "availability": availability(owner)}
+ 
+ 
+ def workout_invite_text(value, limit):
+@@ -414,10 +428,11 @@
+ 
+ def workout_invite(owner, other, data):
+     action = data.get("action")
+-    require(action in ("send", "accept", "decline", "cancel"))
+-    if action == "send":
++    require(action in ("send", "accept", "decline", "cancel", "reschedule"))
++    if action in ("send", "reschedule"):
+         at = data.get("at")
+         require(type(at) is int and 0 < at <= 8640000000000000)
++    if action == "send":
+         routine = workout_invite_text(data.get("routine"), 256)
+         require(routine)
+         comment = workout_invite_text(data.get("comment", ""), 160)
+@@ -426,7 +441,7 @@
+         available(link and link.get("source") and {link.get("firstId"), link.get("secondId")} == {owner, other}
+                   and not blocked(owner, other))
+         now = now_ms()
+-        current = upcoming_workout_invite(link, now)
++        current, plans = workout_plans(link, now)
+         invite = None
+         if action == "send":
+             require(at > now)
+@@ -436,7 +451,11 @@
+                 invite["comment"] = comment
+         else:
+             available(current and current["id"] == data.get("inviteId"))
+-            if action in ("accept", "decline"):
++            if action == "reschedule":
++                available(current["accepted"])
++                require(at > now and at != current["at"])
++                invite = current | {"id": str(uuid.uuid4()), "from": owner, "at": at, "accepted": False}
++            elif action in ("accept", "decline"):
+                 available(current["from"] == other and not current["accepted"])
+                 if action == "accept":
+                     invite = dict(current, accepted=True)
+@@ -444,6 +463,8 @@
+                 available(current["from"] == owner or current["accepted"])
+         # Reuse the link ETag so a concurrent block, removal or response wins before a retry.
+         fields = {k: v for k, v in link.items() if k not in ("PartitionKey", "RowKey", "workoutInvite")}
++        if plans:
++            fields["plans"] = json.dumps(plans)
+         if invite:
+             fields["workoutInvite"] = json.dumps(invite)
+         return fields
+@@ -562,6 +583,15 @@
+         return {}
+     if action == "partners":
+         return partners(owner)
++    if action == "availability":
++        # Weekly half-hour starts, minutes since Monday 00:00 Asia/Kolkata.
++        slots = data.get("slots")
++        require(isinstance(slots, list) and len(slots) <= 14
++                and all(type(s) is int and 0 <= s < 7*1440 and s % 30 == 0 for s in slots))
++        require(len(set(slots)) == len(slots))
++        slots.sort()
++        change("availability", owner, lambda old: {"slots": json.dumps(slots)})
++        return {"availability": slots}
+     if action in ("invite", "scan", "poll", "confirm", "decline"):
+         return pairing(action, owner, data)
+     require(action in ("block", "report", "match", "remove", "workoutinvite"))
+diff --git a/voice_tests/test_social.py b/voice_tests/test_social.py
+index f6a1e7d..b18e65b 100644
+--- a/voice_tests/test_social.py
++++ b/voice_tests/test_social.py
+@@ -153,6 +153,27 @@
+         self.now += 300000
+         self.call("match", id=target, status=403)
+         self.assertEqual(self.observe()["state"], "checking")
++
++    def test_neutral_mode_and_explicit_public_fields_are_cleared_on_hide(self):
++        fields = dict(current="Bench", window="Mornings", frequency="Twice a week")
++        neutral = {"modes": ["At the gym"]}
++        bob = self.qualify(visible=False, profile=PROFILE | neutral | fields)
++        self.assertEqual(self.status("bob")["members"], [])
++        self.status("bob", **neutral)
++        member = self.status()["members"][0]
++        self.assertEqual(member["modes"], neutral["modes"])
++        self.assertTrue(all(member[key] == "" for key in fields))
++        self.status("bob", **neutral, **fields)
++        member = self.status()["members"][0]
++        self.assertEqual({key: member[key] for key in fields}, fields)
++        self.status("bob", visible=False, **neutral, **fields)
++        self.assertEqual(self.status()["members"], [])
++        hidden = json.loads(self.db.get_entity("presence", bob)["data"])["profile"]
++        self.assertTrue(all(hidden[key] == "" for key in fields))
++        self.status("bob", modes=["At the gym", "Solo"], **fields)
++        member = self.status()["members"][0]
++        self.assertEqual(member["modes"], ["Solo"])
++        self.assertFalse(any(member.get(key) for key in fields))
+ 
+     def test_status_never_qualifies_renews_or_resurrects(self):
+         outside = dict(state="outside", gym="", expires=0, members=[])
+@@ -326,7 +347,7 @@
+         self.assertTrue(self.call("poll", code=code)["connected"])
+         self.call("confirm", code=code, status=409)
+         self.call("leave")
+-        self.assertEqual(self.call("partners", "bob")["partners"], [alice])
++        self.assertEqual(self.call("partners", "bob")["partners"], [dict(alice, plans=[])])
+         self.assertEqual(self.call("partners")["partners"][0]["id"], bob)
+         self.call("report", id=bob)
+         self.call("remove", id=bob)
+@@ -366,6 +387,65 @@
+         for uid in ("alice", "bob"):
+             self.call("leave", uid)
+         return alice, bob
++
++    def test_availability_is_explicit_and_only_shared_after_confirmation(self):
++        self.assertEqual(self.call("partners"), dict(partners=[], availability=[]))
++        for slots in (None, "0", [False], [30.0], [-30], [15], [10080], [0, 0], list(range(0, 450, 30))):
++            self.call("availability", slots=slots, status=400)
++        self.assertEqual(self.call("availability", slots=[10050, 0]), {"availability": [0, 10050]})
++        bob = self.qualify()
++        self.assertNotIn("availability", self.status("bob")["members"][0])
++        code = self.call("invite")["code"]
++        self.assertNotIn("availability", self.call("scan", "bob", code=code)["other"])
++        self.call("confirm", code=code)
++        self.assertEqual(self.call("partners", "bob"), dict(partners=[], availability=[]))
++        self.call("confirm", "bob", code=code)
++        self.assertEqual(self.call("partners")["availability"], [0, 10050])
++        self.assertNotIn("availability", self.call("partners")["partners"][0])
++        self.assertEqual(self.call("partners", "bob")["partners"][0]["availability"], [0, 10050])
++        self.call("availability", slots=[])
++        self.assertNotIn("availability", self.call("partners", "bob")["partners"][0])
++        self.call("availability", slots=[30])
++        self.call("remove", id=bob)
++        self.assertEqual(self.call("partners", "bob"), dict(partners=[], availability=[]))
++
++    def test_reschedule_requires_fresh_consent_and_invalidates_old_actions(self):
++        alice, bob = self.connect_for_workout()
++        first = self.call("workoutinvite", id=bob, action="send", at=self.now+1000,
++                          routine="Legs", comment="Squats")["workoutInvite"]
++        move = dict(id=alice, action="reschedule", inviteId=first["id"])
++        self.call("workoutinvite", "bob", status=409, at=self.now+2000, **move)
++        self.call("workoutinvite", "bob", id=alice, action="accept", inviteId=first["id"])
++        for at in (True, self.now, first["at"]):
++            self.call("workoutinvite", "bob", status=400, at=at, **move)
++        new = self.call("workoutinvite", "bob", at=self.now+2000, routine="Ignored", **move)["workoutInvite"]
++        self.assertNotEqual(new["id"], first["id"])
++        self.assertEqual(new, first | {"id": new["id"], "from": bob, "at": self.now+2000})
++        self.call("workoutinvite", "bob", status=409, at=self.now+3000, **move)
++        self.call("workoutinvite", status=409, id=bob, action="accept", inviteId=first["id"])
++        self.call("workoutinvite", "bob", status=409, id=alice, action="accept", inviteId=new["id"])
++        self.call("workoutinvite", id=bob, action="accept", inviteId=new["id"])
++        self.now = new["at"]
++        self.assertEqual(self.call("partners")["partners"][0]["plans"], [dict(new, accepted=True)])
++
++    def test_only_last_twelve_expired_accepted_plans_survive_until_unlink(self):
++        for action in ("remove", "block"):
++            alice, bob = self.connect_for_workout()
++            plans = []
++            for i in range(14):
++                invite = self.call("workoutinvite", id=bob, action="send", at=self.now+1000,
++                                   routine="Push")["workoutInvite"]
++                if i != 1:
++                    self.call("workoutinvite", "bob", id=alice, action="accept", inviteId=invite["id"])
++                    plans.insert(0, dict(invite, accepted=True))
++                self.now = invite["at"]
++                self.assertEqual(self.call("partners", "bob")["partners"][0]["plans"], plans[:12])
++            self.call("workoutinvite", id=bob, action="send", at=self.now+1000, routine="Next")
++            self.assertEqual(self.call("partners")["partners"][0]["plans"], plans[:12])
++            self.call(action, id=bob)
++            row = self.db.get_entity("presence", social.link_key(alice, bob))
++            self.assertNotIn("plans", row)
++            self.assertNotIn("workoutInvite", row)
+ 
+     def test_workout_invite_confirmation_and_cancellation_outside_venue(self):
+         alice, bob = self.connect_for_workout()

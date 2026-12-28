@@ -87,7 +87,7 @@ are separate choices. Leave the screen to end the visit. Loss of network
 may leave a profile visible until its lease expires (up to five minutes).
 
 **Demo mode** is off by default. Check it beside the wordmark on Around
-to switch to Ari's temporary profile, four fictional people, recorded
+to switch to Ari's temporary profile, five fictional people, recorded
 comparisons, workouts and charts. Circle starts with Kabir and Tara as
 training partners. Tap either name for their profile and sample sessions together.
 Demo availability starts visible as **At the gym** until you choose an intent.
@@ -99,6 +99,15 @@ Show QR → Continue → Confirm adds a temporary connection without hardware.
 Uncheck it on Around or restart to discard the session and return to your own
 profile. No demo profile, workouts, connections or recaps are persisted or
 synced. Explicit AI and voice requests can still use the configured service.
+
+For the isolated six-person Bellandur rehearsal, set `EXPO_PUBLIC_RECORDING=bellandur`
+before starting Expo web on port 8081. This web-only build starts in temporary
+demo mode without the checkbox. Choose **Need a spot → Bench press** to see
+Pranjal's recorded Prism comparison with Ujjwal. Pairing and partner acceptance
+are simulated. The eight-week calendar illustrates a Saturday moved to Sunday.
+Train → Record workout requires `npm run voice` and a server-side Sarvam key:
+**Use recording** sends audio for real inference and consumes credits. Restart
+without the flag for the ordinary preview. Do not publish the rehearsal build.
 
 Around → Nearby places lists up to three named gyms or sports venues within
 25 metres, nearest first. The [pilot catalog](./src/circleVenues.ts) covers four public Bengaluru
@@ -125,7 +134,18 @@ venue’s live check-in zone.
 
 The default Azure service handles visits, QR pairing, partner management,
 workout invitations and on-demand Prism comparisons under `/api/social/*`.
-No Circle URL is needed for this deployment. A custom `EXPO_PUBLIC_API_BASE_URL` requires an
+No Circle URL is needed for this deployment. Numeric comparisons from this service and the
+recorded Prism examples show “Powered by Sarvam Prism” once per profile.
+Unscored hints and custom services do not receive this attribution.
+Around prioritizes a shared exercise and compatible intent locally. **Why this
+match?** combines visible profile facts with available comparison reasons.
+Current exercise and broad training pattern are opt-in for a visit; hiding or
+choosing Solo clears them. Circle's separate weekly availability is shared
+with all current partners until removed (up to 14 half-hour start slots in IST).
+Only exact overlaps are suggested. Rescheduling requires renewed acceptance.
+The calendar shows the current confirmed plan and up to 12 past accepted plans,
+not proof of attendance.
+A custom `EXPO_PUBLIC_API_BASE_URL` requires an
 explicit `EXPO_PUBLIC_CIRCLE_URL` to enable pairing. Keep both devices on
 the same service. Paired profiles retain the shared name and photo until
 removal or blocking; these are independent of private workout history.
@@ -134,10 +154,20 @@ The Python Azure Functions source lives outside this app repository. Apply
 the [workout invite patch](./deploy/azure-workout-invites.patch) with
 `git apply <patch-path>` from the backend root (the folder containing `voice`
 and `voice_tests`). If `git apply --reverse --check <patch-path>` succeeds, the
-patch is already applied. Run the backend `unittest` suite with `voice` on
+patch is already applied. Then apply [social plans](./deploy/azure-social-plans.patch)
+and [voice stages](./deploy/azure-voice-stages.patch) the same way before deploying.
+Run the backend `unittest` suite with `voice` on
 `PYTHONPATH`. When rebuilding the Functions ZIP, preserve the file permissions
 from the previous working package so the host can read its files. No settings
 or storage migration are needed.
+
+Deploy the backend before enabling live scheduling. Android checks `/health`
+for `voiceStages` before uploading. With support, `/voice/transcribe` (Saaras v3)
+returns a transcript and single-use, two-minute ticket for `/voice/structure`
+(Sarvam 105B). Older deployments use `/voice` without simulated progress.
+Saving reviewed sets opens Session details. New PR marks a heavier comparable
+lift with a previous best, not ties or first attempts. Train briefly compares
+weekly load and training days before and after the save.
 
 The optional [circle.mjs](./circle.mjs) pilot replaces **all** social routes,
 including matching (intent/goal hints rather than Prism). To run this alternative:
@@ -215,6 +245,33 @@ If a local save fails, the voice review keeps your edits so you can retry.
 In Progress, use View chart data for muscle counts or weekly exercise values.
 
 ## Connecting a wearable on Android
+
+### Run Helper: live pace and heart rate
+
+Open **Train → Start workout → Start a run** and set your distance and target pace.
+A new Android build uses precise phone GPS
+with an ongoing notification so tracking can continue with the screen locked.
+For Fitbit Air, open **Google Health → Connections → Fitbit Air → Share heart
+rate**, tap **Get started**, then choose your sensor in Gym & Tonic. GPS works
+without a sensor. If the heart-rate signal drops, the app stops using that reading.
+
+Spoken cues are off by default. They use Sarvam Bulbul in the language selected
+in **Profile → Language**, with device speech as a fallback. Web Demo mode
+needs `npm run voice` for Bulbul; Android uses the hosted voice service.
+Turn spoken cues on before starting to hear kilometre
+updates and sustained deviations from your target pace.
+Encouragement is folded into occasional kilometre updates or played after
+five quiet minutes when your current pace is on target. Sarvam receives cue
+text, never the GPS route or raw BPM.
+Heart rate is displayed only; there are no heart-rate alerts. Tap **Mute voice** or **End run** at
+any time. Leaving the Run Helper ends tracking; this first version does not
+save runs. Use **Log session** if you want to keep a record.
+
+To try the same flow without permissions or hardware, turn on **Demo mode** in
+Around, dismiss the sleep check-in, then open **Train → Start workout → Start a run**. Demo
+pace and heart rate are simulated and progress runs at 10× speed.
+
+### Sleep check-ins and daily steps
 
 In a new native Android build, open **Profile → Wearable data → Connect wearable** to grant read-only
 access to sleep through [Android Health Connect](https://developer.android.com/health-and-fitness/health-connect/get-started).

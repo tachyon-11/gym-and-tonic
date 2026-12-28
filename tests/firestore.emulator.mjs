@@ -143,6 +143,15 @@ test('Circle: same-gym visits, single-use invitations and reciprocal partner lif
   await assert.rejects(call(c, 'poll', { code }), /Unavailable/);
   assert.deepEqual((await call(a, 'partners')).partners, [{ id: b, name: 'b', photo: '/9j/2Q==' }]);
   assert.equal((await call(b, 'partners')).partners[0].id, a);
+  for (const slots of [[-30], [10080], [1], [30, 30], ['30'], Array.from({ length: 15 }, (_, i) => i * 30)]) {
+    await assert.rejects(call(b, 'availability', { slots }), /Unavailable/);
+  }
+  await call(b, 'availability', { slots: [7620] });
+  assert.deepEqual((await call(b, 'partners')).availability, [7620]);
+  assert.deepEqual((await call(a, 'partners')).partners[0].availability, [7620]);
+  assert.deepEqual((await call(c, 'partners')).partners, []);
+  await call(b, 'availability', { slots: [] });
+  assert.equal((await call(a, 'partners')).partners[0].availability, undefined);
   const prior = (await db.collection('circleVisits').doc(b).get()).data();
   await call(b, 'leave');
   const send = { id: b, action: 'send', at: now + 3600000, routine: 'Upper push' };
@@ -155,6 +164,8 @@ test('Circle: same-gym visits, single-use invitations and reciprocal partner lif
   assert.deepEqual((await call(b, 'partners')).partners[0].workoutInvite, workoutInvite);
   await assert.rejects(call(b, 'workoutinvite', { ...send, id: a }), /Unavailable/);
   const accept = { id: a, action: 'accept', inviteId: workoutInvite.id };
+  const move = { ...accept, action: 'reschedule', at: now + 1000 };
+  await assert.rejects(call(b, 'workoutinvite', move), /Unavailable/);
   await assert.rejects(call(a, 'workoutinvite', { ...accept, id: b }), /Unavailable/);
   await assert.rejects(call(b, 'workoutinvite', { ...accept, inviteId: 'stale' }), /Unavailable/);
   await call(b, 'workoutinvite', accept);
@@ -177,7 +188,21 @@ test('Circle: same-gym visits, single-use invitations and reciprocal partner lif
   await call(b, 'circleprofile', { bio: ' ', tags: ['', ' '] });
   assert.deepEqual((await call(a, 'partners')).partners, [{ id: b, name: 'b', photo: '/9j/2Q==' }]);
   await call(b, 'circleprofile', details);
+  const first = (await call(a, 'workoutinvite', { ...send, comment: 'Same place' })).workoutInvite;
+  await call(b, 'workoutinvite', { ...accept, inviteId: first.id });
+  const reschedule = { ...move, inviteId: first.id };
+  await assert.rejects(call(b, 'workoutinvite', { ...reschedule, at: first.at }), /Unavailable/);
+  await assert.rejects(call(b, 'workoutinvite', { ...reschedule, at: now }), /Unavailable/);
+  const { workoutInvite: moved } = await call(b, 'workoutinvite', reschedule);
+  assert.notEqual(moved.id, first.id);
+  assert.deepEqual(moved, { ...first, id: moved.id, from: b, at: move.at, accepted: false });
+  await assert.rejects(call(b, 'workoutinvite', { ...accept, inviteId: moved.id }), /Unavailable/);
+  await assert.rejects(call(a, 'workoutinvite', { ...accept, id: b, inviteId: first.id }), /Unavailable/);
+  const { workoutInvite: confirmed } = await call(a, 'workoutinvite', { ...accept, id: b, inviteId: moved.id });
+  now = confirmed.at;
+  assert.deepEqual((await call(b, 'partners')).partners[0].plans, [confirmed]);
   await call(a, 'workoutinvite', send);
+  assert.deepEqual((await call(a, 'partners')).partners[0].plans, [confirmed]);
   await call(a, 'remove', { id: b });
   await assert.rejects(call(b, 'workoutinvite', accept), /Unavailable/);
   assert.deepEqual((await call(b, 'partners')).partners, []);

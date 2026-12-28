@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -23,7 +23,7 @@ function summary(r: VoiceRow) {
   const weight = weighted(r.basis)
     ? `${r.load || '—'} ${r.unit} ${r.basis === 'PerHand' ? 'each ' : r.basis === 'Assisted' ? 'assist ' : r.basis === 'Added' ? 'added ' : ''}× `
     : '';
-  return `${weight}${r.reps || '—'} reps`;
+  return `${weight}${r.reps || '—'} ${r.reps === '1' ? 'rep' : 'reps'}`;
 }
 
 export function VoiceReview({ draft, onClose, onSave }: Props) {
@@ -50,6 +50,10 @@ export function VoiceReview({ draft, onClose, onSave }: Props) {
   function close() {
     if (saving.current) return;
     if (selected) return edit(-1);
+    if (Platform.OS === 'web') {
+      if (window.confirm('Discard sets? Nothing has been saved.')) onClose();
+      return;
+    }
     Alert.alert('Discard sets?', 'Nothing has been saved.', [
       { text: 'Keep reviewing', style: 'cancel' },
       { text: 'Discard', style: 'destructive', onPress: onClose },

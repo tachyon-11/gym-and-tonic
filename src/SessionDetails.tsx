@@ -3,7 +3,7 @@ import { useLanguage } from './Language';
 import { Feather } from '@expo/vector-icons';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { metrics, recapKey, savedSessions, sessionTime, type Session } from './history';
+import { metrics, personalRecords, recapKey, savedSessions, sessionTime, type Session } from './history';
 import { usePreview } from './preview';
 import { setLabel } from './sets';
 import { Button, useTheme } from './ui';
@@ -84,8 +84,9 @@ function Recap({ session, onRetry }: { session: Session; onRetry: () => void }) 
 
 export function SessionDetails({ session }: { session: Session }) {
   const { t } = useLanguage();
-  const { s, ink, inset, line } = useTheme();
-  const { summarize } = usePreview();
+  const { s, ink, inset, line, mint } = useTheme();
+  const { summarize, saved } = usePreview();
+  const records = useMemo(() => personalRecords(session, saved.history), [session, saved.history]);
   const recapPanel = useRef<ComponentRef<typeof View>>(null);
   const effort = session.run?.effort ?? session.sets[0]?.effort;
   return (
@@ -118,8 +119,14 @@ export function SessionDetails({ session }: { session: Session }) {
                   <Text style={s.copy}>{t('Set')} {set.setNumber ?? index + 1}</Text>
                   <Text style={[s.copy, { color: ink, flexShrink: 1, textAlign: 'right', fontVariant: ['tabular-nums'] }]}>
                     {setLabel(set)}
+                    {records.has(index) && <Text style={[s.label, { color: mint }]}> · {t('New PR')}</Text>}
                   </Text>
                 </View>
+                {records.has(index) && (
+                  <Text style={[s.copy, { textAlign: 'right' }]}>
+                    {t('Previous best')} · {Number(records.get(index)!.toFixed(2))} kg
+                  </Text>
+                )}
                 {!!set.note && <Text selectable style={s.copy}>{set.note}</Text>}
               </View>
             </View>
