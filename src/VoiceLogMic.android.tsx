@@ -9,13 +9,12 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from './ui';
-import { maxBytes, parseDraft, voiceWav, type Draft } from './VoiceLogData';
+import { maxBytes, parseDraft, requestVoice, voiceWav, type Draft } from './VoiceLogData';
 import type { VoiceProps } from './VoiceLogMic';
 import { VoiceReview } from './VoiceLogReview';
 import { apiBase } from './backend';
 import { useLanguage } from './Language';
 
-const endpoint = `${apiBase}/voice`;
 const auth = getAuth();
 type Attempt = {
   uid: string;
@@ -93,13 +92,10 @@ export function VoiceLog({ disabled, onSave, onBusy }: VoiceProps) {
       const token = await auth.currentUser?.getIdToken();
       if (!current(attempt)) return;
       if (!token) return reset('Sign in again to use voice.');
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        signal: attempt.abort.signal,
-        body,
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'audio/wav', 'X-Unit': 'kg', 'X-Tonic-Language': language },
-      });
-      if (!current(attempt)) return;
+      const response = await requestVoice(
+        apiBase, body, token, language, attempt.abort.signal, () => current(attempt), setHint,
+      );
+      if (!response || !current(attempt)) return;
       if (response.status === 401) return reset('Sign in again to use voice.');
       if (response.status === 429) return reset('Voice limit reached. Log manually.');
       if (response.status === 422) return reset('Couldn’t read the workout. Try a shorter clip.');

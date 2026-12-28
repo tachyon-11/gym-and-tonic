@@ -1,8 +1,9 @@
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { AppState, Image, Pressable, Text, View } from 'react-native';
-import { MemberProfile, Roster } from './Gym';
+import { AppState, Image, Pressable, Switch, Text, View } from 'react-native';
+import { MemberProfile, Roster, VisitExercise } from './Gym';
+import type { MatchContext } from './roster';
 import { Miniature } from './Brand';
 import { circleBase } from './backend';
 import { circleMobile, locateCircle } from './circleLocation';
@@ -14,6 +15,7 @@ import {
   intents,
   LiveSession,
   publicCard,
+  visitSchedule,
   VisitError,
   zone,
   type Fix,
@@ -49,7 +51,9 @@ export function LiveGym({
   const [locating, setLocating] = useState(false);
   const [nearbyError, setNearbyError] = useState('');
   const request = useRef(0);
-  const { visit, intent, visible, saving } = snapshot;
+  const { visit, intent, visible, saving, sharing } = snapshot;
+  const viewer = visible && !saving ? { modes: [intent], ...sharing } : undefined;
+  const schedule = visitSchedule(p);
   const member = visit?.members.find((m) => m.id === selected && !blocked.includes(m.id));
   const card = publicCard(p);
   const supported = token && circleMobile;
@@ -155,8 +159,10 @@ export function LiveGym({
             member.regularity,
             member.current,
             member.next,
+            viewer,
           ])}
           member={member}
+          viewer={viewer}
           run={async (action) => {
             if (!session.current) throw new VisitError('Visit ended.');
             const result = await session.current.member(action, member.id);
@@ -293,8 +299,29 @@ export function LiveGym({
                       <Choices
                         items={intents}
                         selected={[intent]}
-                        pick={(mode) => session.current?.edit(mode, p)}
+                        pick={(mode) => session.current?.edit(mode, p, {
+                          current: sharing?.current, shareSchedule: !!sharing?.window,
+                        })}
                       />
+                      {visible && intent !== 'Solo' && !workoutNearby && (
+                        <>
+                          <VisitExercise value={sharing?.current} pick={current =>
+                            session.current?.edit(intent, p, {current, shareSchedule: !!sharing?.window})} />
+                          {schedule.window && (
+                            <View style={s.row}>
+                              <View style={s.fill}>
+                                <Text style={s.buttonText}>{t('Share training pattern nearby')}</Text>
+                                <Text style={s.copy}>{t(schedule.window)} · {schedule.frequency}</Text>
+                              </View>
+                              <Switch accessibilityLabel={t('Share training pattern nearby')}
+                                value={!!sharing?.window} trackColor={{true:mint}}
+                                onValueChange={shareSchedule => session.current?.edit(intent, p, {
+                                  current: sharing?.current, shareSchedule,
+                                })} />
+                            </View>
+                          )}
+                        </>
+                      )}
                     </>
                   )}
                   <View style={s.row}>
@@ -323,6 +350,7 @@ export function LiveGym({
               )}
               <Roster
                 members={visit.members}
+                viewer={viewer}
                 hidden={blocked}
                 partners={visible && !saving ? partners : undefined}
                 onSelect={(m) => select(m.id)}
@@ -346,9 +374,11 @@ function Photo({ data }: { data: string }) {
 
 function Details({
   member: m,
+  viewer,
   run,
 }: {
   member: Member;
+  viewer?: MatchContext;
   run: (action: 'match' | 'report' | 'block') => ReturnType<LiveSession['member']>;
 }) {
   const { s } = useTheme();
@@ -372,7 +402,7 @@ function Details({
   }
   return (
     <View style={s.card}>
-      <MemberProfile member={m} comparison={match || undefined} />
+      <MemberProfile member={m} viewer={viewer} comparison={match || undefined} />
       {!match && (
         <Button
           title={busy ? 'Comparing…' : 'Compare training'}

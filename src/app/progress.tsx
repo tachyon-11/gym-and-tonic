@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Miniature } from '../Brand';
+import { recordingDemo } from '../demoProfile';
 import Svg, { Circle, G, Line, Polygon, Polyline, Text as Label } from 'react-native-svg';
 import { usePreview } from '../preview';
 import { setLabel } from '../sets';
@@ -174,7 +175,7 @@ function Trend({ series, first, last }: { series: Series[]; first: string; last:
             ))}
             {!compare &&
               points
-                .filter((_, i) => i === 0 || i === points.length - 1 || i === nums.indexOf(max))
+                .filter((_, i) => weeks <= 5 || i === 0 || i === points.length - 1 || i === nums.indexOf(max))
                 .map(({ x, y, v }) => (
                   <Label
                     key={x}
@@ -204,7 +205,13 @@ export default function ProgressScreen() {
   const { t } = useLanguage();
   const { s, mint, ink, muted, inset, surface, chart: colors } = useTheme();
   const { p, update, token } = usePreview();
-  const [period, setPeriod] = useState<Period>('Last 4 weeks');
+  const [period, setPeriod] = useState<Period>(() => {
+    if (!recordingDemo) return 'Last 4 weeks';
+    const start = new Date();
+    const to = start.toLocaleDateString('sv-SE');
+    start.setDate(start.getDate() - (start.getDay() + 6) % 7 - 21);
+    return { from: start.toLocaleDateString('sv-SE'), to };
+  });
   const [custom, setCustom] = useState<{ from: string; to: string }>();
   const trigger = useRef<ComponentRef<typeof Pressable>>(null);
   const [anchor, setAnchor] = useState<{ top: number; right: number }>();

@@ -1,6 +1,7 @@
 import type { Profile } from './session';
 import { apiBase, circleBase } from './backend.ts';
 import { distanceMetres, pilotVenues, type Zone } from './circleVenues.ts';
+import { exercises } from './sets.ts';
 
 export const nearbyMode = 'nearby';
 const venue = circleBase && process.env.EXPO_PUBLIC_CIRCLE_GYM;
@@ -32,6 +33,13 @@ if (
 export const circleZones = [zone, ...pilotVenues.filter((item) => item.id !== zone.id)];
 export const defaultIntent = 'At the gym';
 export const intents = [defaultIntent, 'Solo', 'Alternate', 'Spotting', 'Need a spot', 'Partner'];
+export const visitExercises = exercises.map((name) => name === 'Bench' ? 'Bench press' : name);
+export type VisitSharing = { current?: string; window?: string; frequency?: string };
+
+export function visitSchedule(p: Pick<Profile, 'days' | 'time'>): VisitSharing {
+  if (!['Morning', 'Afternoon', 'Evening'].includes(p.time) || !p.days.length) return {};
+  return { window: p.time, frequency: `${p.days.length} ${p.days.length === 1 ? 'day' : 'days'} a week` };
+}
 export type Member = {
   id: string;
   name: string;
@@ -60,6 +68,8 @@ export type CircleProfile = { bio: string; tags: string[] };
 export const circleProfileLimits = { bio: 160, tag: 24, tags: 2 };
 export type Partner = Pick<Member, 'id' | 'name' | 'photo'> & Partial<CircleProfile> & {
   workoutInvite?: import('./workoutInvite').WorkoutInvite;
+  availability?: number[];
+  plans?: import('./workoutInvite').WorkoutInvite[];
 };
 export type Pairing = {
   code: string;
@@ -69,7 +79,8 @@ export type Pairing = {
   connected?: boolean;
 };
 type Replies = {
-  partners: { partners: Partner[] };
+  partners: { partners: Partner[]; availability?: number[] };
+  availability: { availability: number[] };
   circleprofile: CircleProfile;
   workoutinvite: { workoutInvite: import('./workoutInvite').WorkoutInvite | null };
   invite: Pairing;
@@ -87,7 +98,7 @@ type Replies = {
   leave: unknown;
 };
 export type Fix = { lat: number; lon: number; at: number; accuracy: number };
-export type Snapshot = { visit?: Visit; visible: boolean; intent: string; saving: boolean };
+export type Snapshot = { visit?: Visit; visible: boolean; intent: string; saving: boolean; sharing?: VisitSharing };
 export const initial: Snapshot = { visible: false, intent: defaultIntent, saving: false };
 
 export function publicCard(p: Profile) {
@@ -236,7 +247,7 @@ export class LiveSession {
     }
   }
 
-  edit(intent: string, publish?: Profile) {
+  edit(intent: string, publish?: Profile, options: { current?: string; shareSchedule?: boolean } = {}) {
     if (
       this.closed ||
       !this.state.visit ||
@@ -247,18 +258,22 @@ export class LiveSession {
       return;
     this.card = publish && publicCard(publish);
     if (publish && !this.card) return this.fail(new VisitError('Update your profile first.'));
-    this.state = { ...this.state, intent, visible: !!this.card, saving: true };
+    const sharing = publish && intent !== 'Solo' ? {
+      ...(options.current && visitExercises.includes(options.current) ? { current: options.current } : {}),
+      ...(options.shareSchedule ? visitSchedule(publish) : {}),
+    } : undefined;
+    this.state = { ...this.state, intent, visible: !!this.card, saving: true, sharing };
     this.change(this.state);
     void this.send(++this.revision).catch((error) => this.fail(error));
   }
 
   private async send(revision: number, fix?: Fix) {
-    const { intent, visible } = this.state;
+    const { intent, visible, sharing } = this.state;
     const visit = await post(this.token, fix ? 'observe' : 'status', {
       ...fix,
       gym: this.gym,
       visible,
-      profile: { ...this.card, modes: [intent] },
+      profile: { ...this.card, ...sharing, modes: [intent] },
     });
     if (this.closed || revision !== this.revision) return;
     const ttl = visit.expires - Date.now();

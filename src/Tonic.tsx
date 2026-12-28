@@ -13,6 +13,7 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { Button, useTheme } from './ui';
 
 import { apiBase } from './backend';
+import { parseDraft, type Draft } from './VoiceLogData';
 import { useLanguage } from './Language';
 import { deviceLocale, type Language } from './languages';
 
@@ -20,7 +21,7 @@ const canSpeak = Platform.OS !== 'web' || typeof speechSynthesis !== 'undefined'
 
 async function tonicRequest(
   language: Language,
-  path: 'voice' | 'question' | 'speak' | 'chat' | 'target' | 'coach' | 'equipment' | 'summary' | 'workout-edits' | 'translate' | 'demo-lighter-workout',
+  path: 'voice' | 'question' | 'speak' | 'chat' | 'target' | 'coach' | 'equipment' | 'summary' | 'workout-edits' | 'translate' | 'demo-lighter-workout' | 'quick-transcribe' | 'quick-sets',
   body: BodyInit,
   type = 'application/json',
   signal?: AbortSignal,
@@ -137,17 +138,17 @@ export function useSpokenReply(text: string, notify: (message: string) => void) 
 
 export function Microphone({
   onText,
+  onDraft,
   onQuestionStart,
   label = 'Record',
   children,
   startOnOpen = false,
 }: {
-  onText: (text: string) => void;
   onQuestionStart?: () => void;
   label?: string;
   children?: React.ReactNode;
   startOnOpen?: boolean;
-}) {
+} & ({onText: (text: string) => void; onDraft?: never} | {onDraft: (draft: Draft) => void; onText?: never})) {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const tonicRequest = useTonicRequest();
   const { t } = useLanguage();
@@ -156,6 +157,7 @@ export function Microphone({
     startOnOpen ? 'starting' : 'idle',
   );
   const [error, setError] = useState('');
+  const [structuring, setStructuring] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const active = useRef<{ controller: AbortController; recording: boolean } | null>(null);
   const latestOnText = useRef(onText);
@@ -241,7 +243,7 @@ export function Microphone({
             : await new File(recorder.uri).arrayBuffer();
         if (signal.aborted) return;
         const { transcript } = await tonicRequest(
-          onQuestionStart ? 'question' : 'voice',
+          onDraft ? 'quick-transcribe' : onQuestionStart ? 'question' : 'voice',
           clip,
           clip instanceof ArrayBuffer ? 'audio/mp4' : clip.type,
           signal,
@@ -249,7 +251,11 @@ export function Microphone({
         if (signal.aborted) return;
         if (typeof transcript !== 'string' || !transcript.trim())
           throw new Error('No speech detected.');
-        latestOnText.current(transcript);
+        if (onDraft) {
+          setStructuring(true);
+          const result = await tonicRequest('quick-sets', JSON.stringify({transcript}), 'application/json', signal);
+          if (!signal.aborted) onDraft(parseDraft(result));
+        } else latestOnText.current?.(transcript);
       } catch (e) {
         if (signal.aborted) return;
         setError(
@@ -262,11 +268,12 @@ export function Microphone({
       } finally {
         if (active.current === attempt) {
           active.current = null;
+          setStructuring(false);
           setState('idle');
         }
       }
     },
-    [recorder, onQuestionStart, tonicRequest],
+    [recorder, onQuestionStart, onDraft, tonicRequest],
   );
 
   const expire = useEffectEvent(
@@ -339,7 +346,8 @@ export function Microphone({
           </View>
         </>
       ) : (
-        <Text style={s.copy}>{t(state === 'starting' ? 'Starting microphone…' : 'Processing…')}</Text>
+        <Text style={s.copy} accessibilityLiveRegion="polite">{t(state === 'starting' ? 'Starting microphone…' :
+          !onDraft || state !== 'sending' ? 'Processing…' : structuring ? 'Structuring sets · Sarvam 105B' : 'Transcribing · Saaras v3')}</Text>
       )}
       {!!error && (
         <Text accessibilityRole="alert" style={s.error}>

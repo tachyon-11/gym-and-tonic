@@ -16,7 +16,7 @@ export function LoadCard() {
   const tonicRequest = useTonicRequest();
   const { t } = useLanguage();
   const { s, mint, tint } = useTheme();
-  const { demoMode, p, stepCreditKey, update } = usePreview();
+  const { demoMode, p, previousWorkoutProfile, stepCreditKey, update } = usePreview();
   const steps = useWeeklySteps(demoMode, stepCreditKey);
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -39,6 +39,11 @@ export function LoadCard() {
     steps,
   );
   const { total, activeDays } = current;
+  const before = previousWorkoutProfile && tonicLoad(previousWorkoutProfile, now, steps).current;
+  const planned = p.days.length;
+  const dayCount = before && before.activeDays !== activeDays
+    ? planned ? `${before.activeDays}/${planned} → ${activeDays}/${planned}` : `${before.activeDays} → ${activeDays}`
+    : planned ? `${activeDays} / ${planned}` : activeDays;
   const focus = p.focus ?? [];
   async function suggest() {
     setBusy(true);
@@ -86,11 +91,10 @@ export function LoadCard() {
       </View>
       <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'space-between' }]}>
         <Text style={s.buttonText}>
-          {total} / {target} {t('pts')}
+          {before && before.total !== total ? `${before.total} → ` : ''}{total} / {target} {t('pts')}
         </Text>
         <Text style={s.copy}>
-          {activeDays}
-          {p.days.length ? ` / ${p.days.length}` : ''} {t('training days')}
+          {dayCount} {t('training days')}
         </Text>
       </View>
       <View

@@ -106,7 +106,7 @@ export function addWorkout(snapshot: Snapshot, id: string, raw: string) {
     counts.set(lift, setNumber);
     const measurement = timed
       ? [seconds && `${seconds} s`, meters && `${meters} m`].filter(Boolean).join(' · ')
-      : [load && `${load} ${unit}`, `${reps} reps`].filter(Boolean).join(' × ');
+      : [load && `${load} ${unit}`, `${reps} ${reps === 1 ? 'rep' : 'reps'}`].filter(Boolean).join(' × ');
     snapshot.history.push({
       sessionId,
       date,

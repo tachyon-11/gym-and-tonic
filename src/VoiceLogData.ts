@@ -29,6 +29,37 @@ export type VoiceRow = {
 };
 export type Draft = { rows: VoiceRow[]; questions: string[] };
 
+export async function requestVoice(
+  base: string,
+  body: ArrayBuffer,
+  token: string,
+  language: string,
+  signal: AbortSignal,
+  current: () => boolean,
+  hint: (message: string) => void,
+) {
+  const headers = { Authorization: `Bearer ${token}`, 'X-Unit': 'kg', 'X-Tonic-Language': language };
+  // Negotiate before uploading. Never replay audio after a failed POST.
+  const health = await fetch(`${base}/health`, { signal });
+  const staged = health.ok && (await health.json())?.voiceStages === true;
+  if (signal.aborted || !current()) return;
+  if (staged) hint('Transcribing · Saaras v3');
+  const response = await fetch(`${base}/voice${staged ? '/transcribe' : ''}`, {
+    method: 'POST', body, signal, headers: { ...headers, 'Content-Type': 'audio/wav' },
+  });
+  if (!staged || !response.ok) return response;
+  const result = await response.json();
+  if (signal.aborted || !current()) return;
+  const { transcript, ticket } = result ?? {};
+  if (typeof transcript !== 'string' || !transcript.trim() || transcript.length > 5000 ||
+      typeof ticket !== 'string' || !ticket || ticket.length > 80) throw Error();
+  hint('Structuring sets · Sarvam 105B');
+  return fetch(`${base}/voice/structure`, {
+    method: 'POST', body: JSON.stringify({ transcript, ticket }), signal,
+    headers: { ...headers, 'Content-Type': 'application/json' },
+  });
+}
+
 function numeric(value: unknown) {
   if (value == null) return '';
   if (typeof value !== 'number' || !Number.isFinite(value)) throw Error();

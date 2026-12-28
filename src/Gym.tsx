@@ -1,6 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { Miniature } from './Brand';
 import { usesHostedPrism } from './backend';
+import { recordingDemo } from './demoProfile';
 import { router } from 'expo-router';
 import QRCode from 'react-native-qrcode-svg';
 import { usePreview } from './preview';
@@ -20,7 +21,7 @@ import {
   type ImageSourcePropType,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Member, Partner } from './LiveGymSession';
+import { visitExercises, visitSchedule, type Member, type Partner } from './LiveGymSession';
 import {
   demoPeople,
   availabilityGroups,
@@ -30,10 +31,13 @@ import {
   labels,
   status,
   toggleIntent,
+  matchFacts,
+  suggestedMember,
+  type MatchContext,
   type Comparison,
   type Filter,
 } from './roster';
-import { Button, Field, useTheme } from './ui';
+import { Button, Choices, Field, useTheme } from './ui';
 
 const portraits: Record<string, ImageSourcePropType> = {
   mira: require('../assets/people/mira.jpg'),
@@ -43,7 +47,12 @@ const portraits: Record<string, ImageSourcePropType> = {
 };
 
 export function Portrait({ person, demo }: { person: Partner; demo: boolean }) {
-  const { inset } = useTheme();
+  const { inset, s, tint, mint } = useTheme();
+  if (demo && !portraits[person.id]) {
+    return <View style={{width:42,height:42,borderRadius:21,backgroundColor:tint,justifyContent:'center',alignItems:'center'}}>
+      <Text style={[s.name,{color:mint}]}>{person.name[0]}</Text>
+    </View>;
+  }
   return (
     <Image
       source={demo ? portraits[person.id] : { uri: `data:image/jpeg;base64,${person.photo}` }}
@@ -213,24 +222,47 @@ export function BottomSheet({
   );
 }
 
+export function VisitExercise({value, pick}: {value?: string; pick: (value?: string) => void}) {
+  const { s, mint } = useTheme();
+  const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
+  return <View>
+    <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)}
+      style={[s.row,{minHeight:48}]}>
+      <Text style={[s.buttonText,s.fill]}>{t('Current exercise')}</Text>
+      <Text style={[s.copy,{color:mint,flexShrink:1}]}>{t(value ?? 'Not shared')}</Text>
+      <Feather name={open ? 'chevron-up' : 'chevron-down'} size={16} color={mint}/>
+    </Pressable>
+    {open && <>
+      <Text style={s.copy}>{t('Visible nearby for this visit only.')}</Text>
+      <Choices items={['Not shared', ...visitExercises]} compact selected={[value ?? 'Not shared']}
+        pick={item => {setOpen(false);pick(item === 'Not shared' ? undefined : item)}}/>
+    </>}
+  </View>;
+}
+
 export function Roster({
   members,
   partners,
   demo = false,
   onSelect,
   hidden = [],
+  viewer,
 }: {
   members: Member[];
   partners?: Partner[];
   demo?: boolean;
   onSelect: (member: Member) => void;
   hidden?: string[];
+  viewer?: MatchContext;
 }) {
   const { s, mint, muted, inset } = useTheme();
   const { t } = useLanguage();
   const { width } = useWindowDimensions();
   const [filter, setFilter] = useState<Filter>('Everyone');
   const people = filterRoster(members, filter, hidden);
+  const suggested = viewer && suggestedMember(people, viewer);
+  const ordered = suggested ? [suggested, ...people.filter(person => person !== suggested)] : people;
   return (
     <View>
       <View accessibilityRole="tablist" style={s.wrap}>
@@ -262,7 +294,7 @@ export function Roster({
           </Pressable>
         ))}
       </View>
-      {availabilityGroups(people).map(([heading, group]) => (
+      {availabilityGroups(ordered).map(([heading, group]) => (
         <View key={heading} style={{ marginTop: 16 }}>
           <View style={[s.row, { marginBottom: 4 }]}>
             <Text accessibilityRole="header" aria-level={2} style={[s.name, s.fill, { color: mint }]}>
@@ -292,7 +324,9 @@ export function Roster({
                   {partners?.some((p) => p.id === person.id) ? ' · Training partner' : ''}
                 </Text>
                 <Text style={s.copy} numberOfLines={2}>
-                  {person.modes.includes('Solo')
+                  {person === suggested
+                    ? `${t('Same exercise')} · ${person.modes.includes('Spotting') ? t('Happy to spot') : t(heading)}`
+                    : person.modes.includes('Solo')
                     ? 'Please don’t interrupt'
                     : person.current || person.note || person.goal}
                 </Text>
@@ -322,14 +356,18 @@ export function MemberProfile({
   member,
   demo = false,
   comparison,
+  viewer,
 }: {
   member: Member;
   demo?: boolean;
   comparison?: Comparison;
+  viewer?: MatchContext;
 }) {
   const { s, mint } = useTheme();
   const { t } = useLanguage();
   const [expanded, setExpanded] = useState(false);
+  const [why, setWhy] = useState(false);
+  const facts = viewer ? matchFacts(viewer, member) : [];
   const solo = member.modes.includes('Solo');
   const training = [
     [member.experience, member.goal, member.split],
@@ -349,7 +387,7 @@ export function MemberProfile({
         <View style={[s.fill, { gap: 2 }]}>
           <Text style={s.name}>{member.name}</Text>
           <Text style={s.copy}>
-            {[member.current, solo ? t('Please don’t interrupt') : status(member.modes)]
+            {[!solo && member.current, solo ? t('Please don’t interrupt') : status(member.modes)]
               .filter(Boolean)
               .join(' · ')}
           </Text>
@@ -364,7 +402,7 @@ export function MemberProfile({
             {(demo || usesHostedPrism) && fits.some((fit) => fit.score !== undefined) && (
               <View style={[s.row, { gap: 5 }]}>
                 <Feather name="zap" size={14} color={mint} />
-                <Text style={[s.label, { flexShrink: 1 }]}>{t('Powered by Sarvam AI')}</Text>
+                <Text style={[s.label, { flexShrink: 1 }]}>{t('Powered by Sarvam Prism')}</Text>
               </View>
             )}
             {fits.map((fit) => (
@@ -377,9 +415,22 @@ export function MemberProfile({
                     </Text>
                   )}
                 </View>
-                {!!fit.reason && <Text style={s.copy}>{t(fit.reason)}</Text>}
+                {fit.score === undefined && !!fit.reason && <Text style={s.copy}>{t(fit.reason)}</Text>}
               </View>
             ))}
+            {(facts.length > 0 || fits.some(fit => fit.score !== undefined)) && <>
+              <Pressable accessibilityRole="button" aria-expanded={why} onPress={() => setWhy(!why)}
+                style={[s.row, {minHeight:44,gap:6}]}>
+                <Text style={[s.buttonText,{color:mint}]}>{t('Why this match?')}</Text>
+                <Feather name={why ? 'chevron-up' : 'chevron-down'} size={16} color={mint}/>
+              </Pressable>
+              {why && !!facts.length && <Text style={s.copy}>
+                {facts.map(fact => t(fact).replace('{name}', () => member.name)).join(' ')}
+              </Text>}
+              {why && fits.map(fit => fit.score !== undefined && (!facts.length || (!demo && fit.reason)) && (
+                <Text key={fit.label} style={s.copy}>{fit.label} · {t(fit.reason || 'No shared details to show')}</Text>
+              ))}
+            </>}
           </View>
         ) : (
           <Text style={s.copy}>{t('No comparison available yet.')}</Text>
@@ -421,12 +472,14 @@ export function MemberProfile({
 export function Gym({ venueName, findPeople = false }: { venueName: string; findPeople?: boolean }) {
   const { s, ink, mint, inset } = useTheme();
   const { t } = useLanguage();
-  const { demoFriends, setDemoFriend } = usePreview();
+  const { demoFriends, setDemoFriend, p } = usePreview();
   const [pairing, setPairing] = useState<'choose' | 'scan' | 'show' | 'tap' | 'confirm'>();
   const [selected, select] = useState<Member>();
   const [editing, edit] = useState(false);
   const [visible, show] = useState(true);
   const [modes, setModes] = useState<string[]>([]);
+  const [current, setCurrent] = useState<string>();
+  const viewer = visible && !modes.includes('Solo') ? { modes, current, ...visitSchedule(p) } : undefined;
   const [note, setNote] = useState('');
   const [next, setNext] = useState('');
   const availability = visible ? status(modes).split(' · ').map(t).join(' · ') : t('Hidden');
@@ -461,11 +514,11 @@ export function Gym({ venueName, findPeople = false }: { venueName: string; find
         {visible && !modes.includes('Solo') && !!next.trim() && (
           <Text style={s.copy}>{t('Up next')} · {next.trim()}</Text>
         )}
-        {findPeople && (
+        {findPeople && !recordingDemo && (
           <Text style={s.copy}>{t('Choose a profile to practise adding a partner.')}</Text>
         )}
         <View style={{ marginTop: 8 }}>
-          <Roster demo members={demoPeople} onSelect={select} />
+          <Roster demo members={demoPeople} viewer={viewer} onSelect={select} />
         </View>
       </View>
       {selected && pairing ? (
@@ -533,7 +586,9 @@ export function Gym({ venueName, findPeople = false }: { venueName: string; find
               )
             }
           >
-            <MemberProfile demo member={selected} comparison={examples[selected.id]} />
+            <MemberProfile demo member={selected} viewer={viewer}
+              comparison={selected.id === 'ujjwal' && (!recordingDemo || !modes.includes('Need a spot') ||
+                current !== 'Bench press') ? undefined : examples[selected.id]} />
           </BottomSheet>
         )
       )}
@@ -549,7 +604,7 @@ export function Gym({ venueName, findPeople = false }: { venueName: string; find
               mode === 'Visible'
                 ? visible
                 : modes.includes(mode) && (mode === 'Solo' || !modes.includes('Solo'));
-            const label = labels[mode] ?? mode;
+            const label = mode === 'Need a spot' ? mode : labels[mode] ?? mode;
             return (
               <View key={mode} style={[s.row, { minHeight: 48 }]}>
                 <Text style={[s.copy, s.fill, { color: ink }]}>{t(label)}</Text>
@@ -559,6 +614,7 @@ export function Gym({ venueName, findPeople = false }: { venueName: string; find
                   accessibilityLabel={t(label)}
                   value={active}
                   onValueChange={(enabled) => {
+                    if (mode === 'Solo' || (mode === 'Visible' && !enabled)) setCurrent(undefined);
                     if (mode === 'Visible') {
                       show(enabled);
                     } else {
@@ -570,6 +626,7 @@ export function Gym({ venueName, findPeople = false }: { venueName: string; find
               </View>
             );
           })}
+          {viewer && <VisitExercise value={current} pick={setCurrent} />}
           {visible && !modes.includes('Solo') && (
             <Field label="Note for this visit" maxLength={64} value={note} onChangeText={setNote} />
           )}
