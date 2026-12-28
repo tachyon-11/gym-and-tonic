@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { useLanguage } from './Language';
 import { lighterWorkouts, readLighterOption, type LighterPlan } from './lighterWorkout';
@@ -6,9 +6,12 @@ import { routinePlan, routinesFor, usePreview } from './preview';
 import { useTonicRequest } from './Tonic';
 import { Button, useTheme } from './ui';
 
-export function RecoveryCheckIn({ close, start }: {
+export function RecoveryCheckIn({ close, start, comeback, chat, reminder }: {
   close: () => void;
   start: (routine: number, plan: LighterPlan) => void;
+  comeback?: boolean;
+  chat?: (moves: string[]) => ReactNode;
+  reminder?: ReactNode;
 }) {
   const { p, demoMode } = usePreview();
   const { t } = useLanguage();
@@ -18,10 +21,12 @@ export function RecoveryCheckIn({ close, start }: {
   const [tired, setTired] = useState(false);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [discuss, setDiscuss] = useState(false);
   const [preview, setPreview] = useState<{
     routine: number;
     original: ReturnType<typeof lighterWorkouts>['original'];
     plan?: LighterPlan;
+    alternative?: LighterPlan;
     ai: boolean;
   }>();
   useEffect(() => () => {
@@ -36,9 +41,9 @@ export function RecoveryCheckIn({ close, start }: {
     if (!selected) return;
     const { moves, plan } = routinePlan(p, selected);
     const { original, options } = lighterWorkouts(moves, plan);
-    let choice = options[0];
+    let choice = comeback ? options.at(-1) : options[0];
     let ai = false;
-    if (options.length > 1 && demoMode && Platform.OS === 'web') {
+    if (!comeback && options.length > 1 && demoMode && Platform.OS === 'web') {
       const controller = new AbortController();
       pending.current = controller;
       setBusy(true);
@@ -61,7 +66,7 @@ export function RecoveryCheckIn({ close, start }: {
         setBusy(false);
       }
     }
-    setPreview({ routine, original, plan: choice?.plan, ai });
+    setPreview({ routine, original, plan: choice?.plan, alternative: comeback && options.length > 1 ? options[0].plan : undefined, ai });
   }
   function cancelPreview() {
     const controller = pending.current;
@@ -71,6 +76,12 @@ export function RecoveryCheckIn({ close, start }: {
     setPreview(undefined);
   }
 
+  if (comeback && discuss) return (
+    <>
+      {chat?.(preview?.original.map(({ move }) => move) ?? [])}
+      <Button title="Back" onPress={() => setDiscuss(false)} />
+    </>
+  );
   if (busy) return (
     <>
       <Text accessibilityLiveRegion="polite" style={s.copy}>{t('Preparing a lighter preview…')}</Text>
@@ -103,14 +114,18 @@ export function RecoveryCheckIn({ close, start }: {
             <Button title="Start lighter workout" active onPress={() => {
               if (preview.plan) start(preview.routine, preview.plan);
             }} />
+            {!!preview.alternative && <Button title="Compare another lighter option" onPress={() => {
+              setPreview({ ...preview, plan: preview.alternative, alternative: preview.plan });
+            }} />}
           </View>
         </>
       ) : (
         <Text style={s.copy}>{t('There are no extra working sets to remove. Keep your original routine or rest today.')}</Text>
       )}
+      {comeback && <Button title="Discuss with Tonic AI" onPress={() => setDiscuss(true)} />}
       <View>
         <View style={s.row}>
-          <Button title="Keep original" style={s.fill} onPress={close} />
+          {!comeback && <Button title="Keep original" style={s.fill} onPress={close} />}
           <Button title="Rest today" style={s.fill} onPress={close} />
         </View>
         <Button title="Choose another routine" onPress={cancelPreview} />
@@ -135,6 +150,16 @@ export function RecoveryCheckIn({ close, start }: {
         ))}
       </View>
       <Button title="Back" onPress={() => setPicking(false)} />
+    </>
+  );
+  if (comeback) return (
+    <>
+      <Text style={s.name}>{t('It’s been a week since your last logged workout.')}</Text>
+      <Text style={s.copy}>{t('Start with fewer sets, talk through what got in the way, or pick a time for your next workout.')}</Text>
+      <Button title="Preview a lighter workout" active onPress={() => setPicking(true)} />
+      <Button title="Discuss with Tonic AI" outlined onPress={() => setDiscuss(true)} />
+      {reminder}
+      <Button title="Not now" onPress={close} />
     </>
   );
   if (tired) return (

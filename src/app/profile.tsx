@@ -9,6 +9,7 @@ import { usePreview } from '../preview';
 import { useLanguage } from '../Language';
 import { deviceLocale, isLanguage, languages } from '../languages';
 import WearableAccess from '../WearableAccess';
+import { SoloWorkoutReminder } from '../SoloWorkoutReminder';
 
 export default function ProfileScreen() {
   const { s, mint, muted, onMint, inset, tint } = useTheme();
@@ -252,6 +253,7 @@ export default function ProfileScreen() {
           </View>
         ) : <WearableAccess />}
       </View>
+      <SoloWorkoutReminder manageOnly />
       <View style={s.card}>
         <Pressable
           accessibilityRole="button"

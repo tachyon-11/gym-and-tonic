@@ -42,6 +42,23 @@ export function savedSessions(profile: Profile) {
     .sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
 }
 
+export function comebackGap(profile: Profile, now: Date) {
+  const cutoff = new Date(now);
+  cutoff.setDate(cutoff.getDate() - 7);
+  cutoff.setHours(23, 59, 59, 999);
+  const days = new Set<string>();
+  let latest = -Infinity;
+  for (const { date } of savedSessions(profile)) {
+    const logged = new Date(date);
+    const at = logged.getTime();
+    if (!Number.isFinite(at) || at > now.getTime()) continue;
+    if (at > cutoff.getTime()) return;
+    latest = Math.max(latest, at);
+    days.add(logged.toDateString());
+  }
+  return days.size >= 2 ? String(latest) : undefined;
+}
+
 function completedWeight(entry: Entry): entry is Entry & { kg: number } {
   return entry.kg !== null && Number.isFinite(entry.kg) && entry.kg > 0 &&
     entry.reps !== null && Number.isInteger(entry.reps) && entry.reps > 0;
