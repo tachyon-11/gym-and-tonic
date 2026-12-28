@@ -9,6 +9,8 @@ import { uuid } from 'expo';
 import { useAudioPlayer } from 'expo-audio';
 import * as Location from 'expo-location';
 import { SessionDetails } from './SessionDetails';
+import { RecoveryCheckIn } from './RecoveryCheckIn';
+import type { LighterPlan } from './lighterWorkout';
 import { circleFix, circleMobile, preciseCirclePermission } from './circleLocation';
 import { nearbyVenues } from './circleVenues';
 import { clock, type Session } from './history';
@@ -139,7 +141,7 @@ function Exercise({
         <View style={{ width: onRest ? 94 : 44 }} />
       </View>
       {sets.map((set, i) => {
-        const hint = last ?? plan?.[i];
+        const hint = set.target ?? last ?? plan?.[i];
         const kgHint = hint?.kg?.toString() ?? '';
         const repsHint = hint?.reps?.toString() ?? '';
         const suggested = !!onRest && !set.kg && !set.reps;
@@ -230,6 +232,7 @@ function Exercise({
 type EditorProps = {
   title: Panel;
   routine: number;
+  lighterPlan?: LighterPlan;
   close: () => void;
   cancel: () => void;
   end?: number;
@@ -367,7 +370,7 @@ function WorkoutClock({ start, end }: { start: number; end?: number }) {
   );
 }
 
-function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onDraftChange, onRoutineCreated, renderBody }: EditorProps) {
+function Editor({ title, routine, lighterPlan, close, cancel, end, setEnd, help, setHelp, onDraftChange, onRoutineCreated, renderBody }: EditorProps) {
   const tonicRequest = useTonicRequest();
   const { t } = useLanguage();
   const { s, mint, muted, ink, inset } = useTheme();
@@ -395,10 +398,12 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
   const creating = title === 'Create routine';
   const allowRoutine = creating || title === 'Log session';
   const initial = title === 'Edit routine' || workout ? routinesFor(p)[routine] : undefined;
-  const template = initial && routinePlan(p, initial);
+  const originalTemplate = initial && routinePlan(p, initial);
+  const template = originalTemplate && lighterPlan ? { ...originalTemplate, plan: lighterPlan } : originalTemplate;
   const [moves, setMoves] = useState(template?.moves ?? []);
   function setRowsFor(move: string) {
-    return rows[move] ?? template?.plan?.[move]?.map(() => emptySet) ??
+    return rows[move] ?? template?.plan?.[move]?.map((target) =>
+      lighterPlan && (target.kg != null || target.reps != null) ? { ...emptySet, target } : emptySet) ??
       (template?.moves.includes(move) ? defaults : [emptySet]);
   }
   const [selection, setSelection] = useState<string[]>();
@@ -678,7 +683,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
       return;
     }
     setError('');
-    if (workout && template && updateTemplate === undefined && changedRoutine(template, entries)) {
+    if (workout && !lighterPlan && template && updateTemplate === undefined && changedRoutine(template, entries)) {
       setEnd(when.getTime());
       return;
     }
@@ -703,7 +708,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
       })),
       sessionId,
       summarize,
-      updateTemplate ? initial?.name : undefined,
+      !lighterPlan && updateTemplate ? initial?.name : undefined,
     );
     if (!saved) finishing.current = false;
   }
@@ -900,7 +905,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
               name={move}
               key={move}
               sets={setRowsFor(move)}
-              plan={template?.plan?.[move]}
+              plan={lighterPlan ? undefined : template?.plan?.[move]}
               onRest={workout ? (set) => setRest({ move, set, startedAt: Date.now() }) : undefined}
               rest={rest?.move === move ? { ...rest, until: restUntil } : undefined}
               editRest={() => setRestEntry(String(restSeconds))}
@@ -1038,6 +1043,7 @@ function Editor({ title, routine, close, cancel, end, setEnd, help, setHelp, onD
             />}
           </View>
           {!end && recapChoice}
+          {lighterPlan && <Text style={s.label}>{t('Lighter workout · Saved routine unchanged')}</Text>}
           <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'space-between' }]}>
             <WorkoutClock start={start} end={end} />
             {!end && restEntry === undefined && (
@@ -1279,12 +1285,16 @@ export function Sheet({
   title,
   routine,
   session,
+  lighterPlan,
+  startLighterWorkout,
   onRoutineCreated,
   close,
 }: {
   title: Panel;
   routine: number;
   session?: Session;
+  lighterPlan?: LighterPlan;
+  startLighterWorkout: (routine: number, plan: LighterPlan) => void;
   onRoutineCreated?: (name: string) => void;
   close: () => void;
 }) {
@@ -1326,9 +1336,17 @@ export function Sheet({
     dialog.current?.close();
     close();
   }
+  function keepWorkout() {
+    const element = dialog.current;
+    discardDialog.current?.close();
+    if (element && !element.contains(element.ownerDocument.activeElement)) {
+      micControl.current?.focus();
+    }
+    setConfirmClose(false);
+  }
   function requestClose() {
     if (saving) return;
-    if (workout && confirmClose) return setConfirmClose(false);
+    if (workout && confirmClose) return keepWorkout();
     if (end) return setEnd(undefined);
     if (workout || draft) setConfirmClose(true);
     else closeSheet();
@@ -1359,7 +1377,7 @@ export function Sheet({
     <View style={{ backgroundColor: surface, borderRadius: 16, padding: 20, gap: 16, width: '100%', maxWidth: 340 }}>
       <Text accessibilityRole="alert" style={s.name}>{t('Discard workout?')}</Text>
       <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'flex-end' }]}>
-        <Button title="Go back" active onPress={() => setConfirmClose(false)} />
+        <Button title="Go back" active onPress={keepWorkout} />
         <Button title="Discard" onPress={closeSheet} />
       </View>
     </View>
@@ -1370,13 +1388,13 @@ export function Sheet({
       pointerEvents={saving ? 'none' : 'auto'}
       accessibilityViewIsModal
     >
-      <Pressable
+      {!workout && <Pressable
         accessible={false}
         tabIndex={-1}
         importantForAccessibility="no"
         style={StyleSheet.absoluteFill}
         onPress={requestClose}
-      />
+      />}
       <View
         style={[
           {
@@ -1386,7 +1404,7 @@ export function Sheet({
             borderTopLeftRadius: workout ? 0 : 24,
             borderTopRightRadius: workout ? 0 : 24,
           },
-          Platform.OS === 'web' && !workout && { alignSelf: 'center', width: '100%', maxWidth: 520 },
+          Platform.OS === 'web' && { alignSelf: 'center', width: '100%', maxWidth: workout ? 600 : 520 },
         ]}
       >
         {!workout && <View style={[s.row, { paddingHorizontal: session ? 20 : 16, paddingTop: session ? 8 : 16 }]}>
@@ -1419,6 +1437,7 @@ export function Sheet({
             onRoutineCreated={onRoutineCreated}
             title={title}
             routine={routine}
+            lighterPlan={lighterPlan}
             close={closeSheet}
             cancel={requestClose}
             end={end}
@@ -1435,6 +1454,8 @@ export function Sheet({
             <Chat coach={title === 'Ask coach'} />
           ) : title === 'Edit records' ? (
             <RecordEditor />
+          ) : title === 'Sleep check-in' ? (
+            <RecoveryCheckIn close={closeSheet} start={startLighterWorkout} />
           ) : title === 'Start workout' ? (
             <>
               {routinesFor(p).map((r, i) => (
@@ -1473,11 +1494,14 @@ export function Sheet({
       </View>
     </View>
   );
+  if (Platform.OS !== 'web' && title === 'Sleep check-in') {
+    return <Modal transparent onRequestClose={requestClose}>{sheet}</Modal>;
+  }
   if (Platform.OS !== 'web') return (
     <>
       {sheet}
       {confirmation && (
-        <Modal transparent onRequestClose={() => setConfirmClose(false)}>
+        <Modal transparent onRequestClose={keepWorkout}>
           <View style={{ flex: 1, backgroundColor: scrim, alignItems: 'center', justifyContent: 'center', padding: 16 }}>
             {confirmation}
           </View>

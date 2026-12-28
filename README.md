@@ -1,9 +1,12 @@
 # Gym & Tonic
 
-Android-first workout logging and training-partner planning for the Sarvam
-Year-End Hackathon's **Hit the Gym** track.
+Gym & Tonic is an Android-first app for the Sarvam Year-End Hackathon's
+**Hit the Gym** track. Log strength sets by voice or by hand, see how your
+training adds up in Tonic Load, and plan a workout with a partner in Circle.
+On supported Android devices, optional Health Connect access adds sleep
+check-ins and lets steps contribute to your weekly load.
 
-## Watch the demos
+## See the app in Light mode
 
 | Around: find a training partner | Circle: plan a workout |
 | --- | --- |
@@ -13,13 +16,24 @@ Year-End Hackathon's **Hit the Gym** track.
 | --- | --- |
 | <img src="docs/demo/train.png" width="210" alt="Train overview with weekly load and recent sessions"> | <img src="docs/demo/session-details.png" width="210" alt="Session details with workout totals, exercises and recorded sets"> |
 
-- [Circle demo (WebM)](docs/demo/circle-invite.webm): Pick a time, find a routine,
+| Sleep check-in | Lighter workout preview | Wearable connection |
+| --- | --- | --- |
+| <img src="docs/demo/sleep-check-in.png" width="210" alt="Short-night check-in with options to say you feel tired, say you feel fine, or skip"> | <img src="docs/demo/lighter-workout.png" width="210" alt="Lighter workout preview reduces three sets to two for each exercise and keeps the saved routine unchanged"> | <img src="docs/demo/wearable-profile.png" width="210" alt="Profile shows a simulated Fitbit Air connection under Wearable data"> |
+
+### Watch the demos
+
+- [Wearable walkthrough (WebM)](docs/demo/wearable-demo.webm?raw=true): See a
+  sleep check-in, start a workout with fewer sets, and find the simulated
+  wearable connection in Profile.
+- [Circle demo (WebM)](docs/demo/circle-invite.webm?raw=true): Pick a time, find a routine,
   and send a demo invite with a comment.
-- [Train demo (WebM)](docs/demo/train-workout.webm): Start from a saved routine,
+- [Train demo (WebM)](docs/demo/train-workout.webm?raw=true): Start from a saved routine,
   log three sets, and see the saved workout and updated weekly load.
 
-These Light-mode captures use fictional data in the mobile-web Demo mode. They don't
-show live partner delivery or make Sarvam API calls.
+These mobile-web captures use fictional Demo mode data. They don't show live
+partner delivery or a real wearable connection, and they don't make Sarvam
+API calls. For device requirements and data handling, see
+[Connecting a wearable on Android](#connecting-a-wearable-on-android).
 
 ## Try it locally
 
@@ -90,15 +104,24 @@ venue’s live check-in zone.
 
 ### Circle service and in-person pairing
 
-The default Azure service handles visits, QR pairing, partner management and
-on-demand Prism comparisons together under `/api/social/*`. No Circle URL is
-needed for this deployment. Numeric comparisons from this service and the
+The default Azure service handles visits, QR pairing, partner management,
+workout invitations and on-demand Prism comparisons under `/api/social/*`.
+No Circle URL is needed for this deployment. Numeric comparisons from this service and the
 recorded Prism examples show “Powered by Sarvam AI” once per profile.
 Unscored hints and custom services do not receive this attribution.
 A custom `EXPO_PUBLIC_API_BASE_URL` requires an
 explicit `EXPO_PUBLIC_CIRCLE_URL` to enable pairing. Keep both devices on
 the same service. Paired profiles retain the shared name and photo until
 removal or blocking; these are independent of private workout history.
+
+The Python Azure Functions source lives outside this app repository. Apply
+the [workout invite patch](./deploy/azure-workout-invites.patch) with
+`git apply <patch-path>` from the backend root (the folder containing `voice`
+and `voice_tests`). If `git apply --reverse --check <patch-path>` succeeds, the
+patch is already applied. Run the backend `unittest` suite with `voice` on
+`PYTHONPATH`. When rebuilding the Functions ZIP, preserve the file permissions
+from the previous working package so the host can read its files. No settings
+or storage migration are needed.
 
 The optional [circle.mjs](./circle.mjs) pilot replaces **all** social routes,
 including matching (intent/goal hints rather than Prism). To run this alternative:
@@ -174,6 +197,43 @@ Listening appears. Release to review, or slide off to cancel. Tap a row to
 correct it and save the batch once. Nothing is logged on release alone.
 If a local save fails, the voice review keeps your edits so you can retry.
 In Progress, use View chart data for muscle counts or weekly exercise values.
+
+## Connecting a wearable on Android
+
+In a new native Android build, open **Profile → Wearable data → Connect wearable** to grant read-only
+access to sleep through [Android Health Connect](https://developer.android.com/health-and-fitness/health-connect/get-started).
+New builds require Android 8 or later. Health Connect itself is built into Android 14+ and can be installed on supported Android 9–13 phones. To
+change or remove permissions, use **Manage Health Connect access**. The wearable's own app manages
+pairing and syncing; Gym & Tonic does not connect to the hardware directly.
+
+After granting sleep access, choose **Turn on sleep check-ins** in the same section. When you
+open Around or Train, the app can read recent sleep sessions on-device. It compares a completed
+morning wake-up (within 12 hours) under six hours with at least three distinct prior nights from
+the same source in the last two weeks. The recent session must be at least one hour shorter than
+that median. It compares session lengths, not sleep stages, and skips daytime or missing data.
+The prompt can appear once per day. Turn it off in Profile or revoke sleep access in Health Connect.
+Gym & Tonic stores the preference and last shown date locally; it does not persist or share
+sleep records. If the wearable syncs late, the app checks again on foreground entry and every
+30 minutes while Around or Train is open and idle. The real check-in uses the local lighter plan
+only if you ask for it; your saved routine does not change.
+
+In **Profile → Wearable data**, optionally enable **Count steps in Tonic Load** independently
+of sleep. Each Gym & Tonic account opts in separately and can turn it off in Profile. Train refreshes
+current-week daily totals when it opens, on foreground entry, and every 30 minutes while open.
+Steps stay on-device and don't change workouts or Sarvam requests. Resting heart rate, workout
+heart rate, SpO₂, and background reading are not used.
+
+Real connections do not work in Expo Go, iOS, or the web. Turn on **Demo mode** from Around
+to see a simulated Fitbit Air connection in Profile and sample step credit in Tonic Load.
+Before Google Play distribution, complete the health apps
+declaration and publish a privacy policy that matches the app's health data use.
+
+Demo mode also opens a one-time-per-day **Sleep check-in** using a synthetic short night. Choose
+**I feel tired → Preview a lighter workout**, then pick a routine to compare set counts. Starting
+the lighter workout never changes the saved routine. On web, when there is more than one option,
+`npm run voice` lets Sarvam choose from fixed option IDs; no wearable readings or routine details
+are sent. Without the local proxy,
+or on native, the check-in uses a labeled local preview.
 
 ## Shared Firebase backend
 
@@ -278,6 +338,9 @@ The weekly checkmarks reflect logged activity, not a requirement to train daily.
 Train → Overview shows uncapped points for the local Monday–Sunday week, with a bar
 that fills at the target. Use Log session → Run for distance and minutes. Scoring uses neutral
 effort (6) when there is no historical rating. Exercise notes are optional.
+Opted-in steps add one point per 2,000 steps, capped at three per local day and 15 per week.
+Days with a logged run are excluded to avoid double credit. The bonus does not count as a
+training day or affect target calibration.
 After you pick a routine, the closest known Circle venue within 25 m appears
 below the workout timer if precise foreground location is already allowed and
 the fix is accurate enough. The venue label is read-only. Log session still

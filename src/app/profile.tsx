@@ -8,10 +8,11 @@ import { Button, Choices, Field, useTheme, toggle } from '../ui';
 import { usePreview } from '../preview';
 import { useLanguage } from '../Language';
 import { deviceLocale, isLanguage, languages } from '../languages';
+import WearableAccess from '../WearableAccess';
 
 export default function ProfileScreen() {
   const { s, mint, muted, onMint, inset, tint } = useTheme();
-  const { p, appearance, selectAppearance, update, open } = usePreview();
+  const { p, appearance, selectAppearance, update, open, demoMode } = usePreview();
   const { language, select, t } = useLanguage();
   const [languageOpen, setLanguageOpen] = useState(false);
   const [languageBusy, setLanguageBusy] = useState(false);
@@ -239,6 +240,18 @@ export default function ProfileScreen() {
             ))}
         </View>
       ))}
+      <View style={s.card}>
+        <View style={s.row}>
+          <Feather name="watch" size={20} color={mint} />
+          <Text accessibilityRole="header" aria-level={2} style={s.name}>{t('Wearable data')}</Text>
+        </View>
+        {demoMode ? (
+          <View style={[s.row, s.fieldButton, { padding: 12, columnGap: 12 }]}>
+            <Text style={[s.buttonText, s.fill]}>Fitbit Air</Text>
+            <Text style={[s.label, { color: mint }]}>{t('Connected · Demo')}</Text>
+          </View>
+        ) : <WearableAccess />}
+      </View>
       <View style={s.card}>
         <Pressable
           accessibilityRole="button"

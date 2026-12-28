@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import {
   AppState,
   Image,
@@ -14,6 +14,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Miniature, Wordmark } from '../Brand';
 import { Feather } from '@expo/vector-icons';
 import { demoProfile } from '../demoProfile';
+import { demoShortSleep, demoWearable } from '../demoWearable';
+import { readShortSleep } from '../readShortSleep';
+import type { LighterPlan } from '../lighterWorkout';
 import { circleMobile } from '../circleLocation';
 import { StatusBar } from 'expo-status-bar';
 import { Slot, router, usePathname } from 'expo-router';
@@ -68,6 +71,7 @@ export default function Layout() {
 
 function AccountSession({ account }: { account?: Account }) {
   const [demoMode, setDemoMode] = useState(false);
+  const lastSleepCheckIn = useRef('');
   const { language } = useLanguage();
   // Remount all drafts, partners and pending sync state at the mode boundary.
   const app = (
@@ -76,6 +80,7 @@ function AccountSession({ account }: { account?: Account }) {
       account={demoMode ? undefined : account}
       signedIn={!!account}
       demoMode={demoMode}
+      lastSleepCheckIn={lastSleepCheckIn}
       toggleDemo={() => setDemoMode(!demoMode)}
     />
   );
@@ -86,11 +91,13 @@ function App({
   account,
   signedIn,
   demoMode,
+  lastSleepCheckIn,
   toggleDemo,
 }: {
   account?: Account;
   signedIn: boolean;
   demoMode: boolean;
+  lastSleepCheckIn: RefObject<string>;
   toggleDemo: () => void;
 }) {
   const { t } = useLanguage();
@@ -98,6 +105,9 @@ function App({
   const { width } = useWindowDimensions();
   const storageKey = account ? `gym-tonic.owner.v1.${account.uid}` : 'gym-tonic.profile.v1';
   const appearanceKey = `${storageKey}.appearance`;
+  const sleepCheckInKey = `${storageKey}.sleep-check-in`;
+  const sleepShownKey = `${sleepCheckInKey}.shown`;
+  const lastPersonalSleepCheckIn = useRef('');
   const path = usePathname();
   const inTrain = training.some(([, url]) => path === url);
   const currentTab = inTrain ? '/train' : path === '/partners' ? '/' : path;
@@ -130,6 +140,7 @@ function App({
     title: Panel;
     routine: number;
     session?: Session;
+    lighterPlan?: LighterPlan;
     onRoutineCreated?: (name: string) => void;
   }>();
   const [summaries, setSummaries] = useState<Record<string, { text?: string; error?: string }>>({});
@@ -159,6 +170,70 @@ function App({
     }
   }
   const dirty = saved !== p;
+  const checkInEligible = status === 'ready' && !dirty && !panel && !pendingSession && !voiceBusy;
+  const personalCheckInEligible = checkInEligible && (path === '/' || path === '/train') &&
+    (!account || p.setupDone || !!p.history.length);
+  useEffect(() => {
+    if (!checkInEligible || !demoMode) return;
+    function showCheckIn() {
+      const now = new Date();
+      if (lastSleepCheckIn.current === now.toDateString() || !demoShortSleep(demoWearable(now).sleep, now)) return;
+      lastSleepCheckIn.current = now.toDateString();
+      setPanel({ title: 'Sleep check-in', routine: 0 });
+    }
+    if (AppState.currentState === 'active' || AppState.currentState == null) showCheckIn();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') showCheckIn();
+    });
+    return () => subscription.remove();
+  }, [checkInEligible, demoMode, lastSleepCheckIn]);
+  useEffect(() => {
+    if (!personalCheckInEligible || demoMode || Platform.OS !== 'android') return;
+    let pending: AbortController | undefined;
+    async function checkSleep() {
+      const now = new Date();
+      const day = now.toDateString();
+      if (pending || lastPersonalSleepCheckIn.current === day) return;
+      const controller = new AbortController();
+      pending = controller;
+      const { signal } = controller;
+      try {
+        const entries = new Map(await AsyncStorage.multiGet([sleepCheckInKey, sleepShownKey]));
+        const enabled = entries.get(sleepCheckInKey);
+        if (signal.aborted || enabled !== 'on' || entries.get(sleepShownKey) === day) return;
+        if (!(await readShortSleep(now, signal)) || signal.aborted || new Date().toDateString() !== day) return;
+        setPanel((current) => current ?? { title: 'Sleep check-in', routine: 0 });
+      } catch {
+        if (!signal.aborted) console.warn('Could not check sleep through Health Connect.');
+      } finally {
+        if (pending === controller) pending = undefined;
+      }
+    }
+    if (AppState.currentState === 'active') void checkSleep();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void checkSleep();
+      else {
+        pending?.abort();
+        pending = undefined;
+      }
+    });
+    const retry = setInterval(() => {
+      if (AppState.currentState === 'active') void checkSleep();
+    }, 30 * 60_000);
+    return () => {
+      pending?.abort();
+      subscription.remove();
+      clearInterval(retry);
+    };
+  }, [personalCheckInEligible, demoMode, sleepCheckInKey, sleepShownKey]);
+  useEffect(() => {
+    if (demoMode || panel?.title !== 'Sleep check-in') return;
+    const day = new Date().toDateString();
+    lastPersonalSleepCheckIn.current = day;
+    void AsyncStorage.setItem(sleepShownKey, day).catch(() => {
+      console.warn('Could not save the sleep check-in reminder state.');
+    });
+  }, [demoMode, panel?.title, sleepShownKey]);
   useEffect(() => {
     if (demoMode) return;
     Promise.all([AsyncStorage.getItem(storageKey), AsyncStorage.getItem(appearanceKey)])
@@ -356,6 +431,8 @@ function App({
           token: account?.token,
           accountId: account?.uid,
           demoMode,
+          sleepCheckInKey,
+          stepCreditKey: `${storageKey}.step-credit`,
           demoFriends,
           demoInvites,
           setDemoInvite: (id, invite) => setDemoInvites((current) => ({ ...current, [id]: invite })),
@@ -650,7 +727,14 @@ function App({
                 storageKey={`${storageKey}.nearby-dismissed`}
               />
             )}
-            {panel && <Sheet key={panel.title} {...panel} close={() => setPanel(undefined)} />}
+            {panel && (
+              <Sheet
+                key={panel.title}
+                {...panel}
+                startLighterWorkout={(routine, lighterPlan) => setPanel({ title: 'Workout', routine, lighterPlan })}
+                close={() => setPanel(undefined)}
+              />
+            )}
           </View>
         </SafeAreaView>
       </PreviewContext.Provider>

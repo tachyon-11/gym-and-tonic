@@ -1,0 +1,231 @@
+diff --git a/voice/social.py b/voice/social.py
+index 382b861..c2dd20e 100644
+--- a/voice/social.py
++++ b/voice/social.py
+@@ -378,11 +378,18 @@ def partner(row):
+                 photo=base64.b64encode(row["photo"]).decode("ascii"))
+ 
+ 
++def upcoming_workout_invite(link, now):
++    invite = json.loads(link.get("workoutInvite", "null"))
++    return invite if invite and invite["at"] > now else None
++
++
+ def partners(owner):
++    # The Tables SDK substitutes @parameters only when space-delimited.
+     rows = table().query_entities(
+-        "PartitionKey eq 'presence' and (firstId eq @owner or secondId eq @owner)",
++        "PartitionKey eq 'presence' and (firstId eq @owner or secondId eq @owner )",
+         parameters={"owner": owner}, select=["RowKey"])
+     people = []
++    now = now_ms()
+     for row in rows:
+         link = get("presence", row["RowKey"])
+         if not link or owner not in (link.get("firstId"), link.get("secondId")):
+@@ -390,11 +397,61 @@ def partners(owner):
+         side = "second" if link["firstId"] == owner else "first"
+         other = link[side+"Id"]
+         if not blocked(owner, other):
+-            people.append(dict(id=other, name=link[side+"Name"],
+-                               photo=base64.b64encode(link[side+"Photo"]).decode("ascii")))
++            person = dict(id=other, name=link[side+"Name"],
++                          photo=base64.b64encode(link[side+"Photo"]).decode("ascii"))
++            invite = upcoming_workout_invite(link, now)
++            if invite:
++                person["workoutInvite"] = invite
++            people.append(person)
+     return {"partners": people}
+ 
+ 
++def workout_invite_text(value, limit):
++    # Use the same UTF-16 length as the app and the Node Circle service.
++    require(isinstance(value, str) and len(value.encode("utf-16-le", "surrogatepass")) <= 2*limit)
++    return value.strip()
++
++
++def workout_invite(owner, other, data):
++    action = data.get("action")
++    require(action in ("send", "accept", "decline", "cancel"))
++    if action == "send":
++        at = data.get("at")
++        require(type(at) is int and 0 < at <= 8640000000000000)
++        routine = workout_invite_text(data.get("routine"), 256)
++        require(routine)
++        comment = workout_invite_text(data.get("comment", ""), 160)
++
++    def update(link):
++        available(link and link.get("source") and {link.get("firstId"), link.get("secondId")} == {owner, other}
++                  and not blocked(owner, other))
++        now = now_ms()
++        current = upcoming_workout_invite(link, now)
++        invite = None
++        if action == "send":
++            require(at > now)
++            available(not current)
++            invite = {"id": str(uuid.uuid4()), "from": owner, "at": at, "routine": routine, "accepted": False}
++            if comment:
++                invite["comment"] = comment
++        else:
++            available(current and current["id"] == data.get("inviteId"))
++            if action in ("accept", "decline"):
++                available(current["from"] == other and not current["accepted"])
++                if action == "accept":
++                    invite = dict(current, accepted=True)
++            else:
++                available(current["from"] == owner or current["accepted"])
++        # Reuse the link ETag so a concurrent block, removal or response wins before a retry.
++        fields = {k: v for k, v in link.items() if k not in ("PartitionKey", "RowKey", "workoutInvite")}
++        if invite:
++            fields["workoutInvite"] = json.dumps(invite)
++        return fields
++
++    row = change("presence", link_key(owner, other), update)
++    return {"workoutInvite": json.loads(row.get("workoutInvite", "null"))}
++
++
+ def replace(row, fields):
+     return ("update", fields, dict(mode=UpdateMode.REPLACE, etag=row.metadata["etag"],
+                                    match_condition=MatchConditions.IfNotModified))
+@@ -507,9 +564,11 @@ def dispatch(action, owner, data, sarvam):
+         return partners(owner)
+     if action in ("invite", "scan", "poll", "confirm", "decline"):
+         return pairing(action, owner, data)
+-    require(action in ("block", "report", "match", "remove"))
++    require(action in ("block", "report", "match", "remove", "workoutinvite"))
+     other = data.get("id")
+     require(isinstance(other, str) and re.fullmatch("[0-9a-f]{64}", other) and other != owner)
++    if action == "workoutinvite":
++        return workout_invite(owner, other, data)
+     if action == "remove":
+         def remove(old):
+             available(old and old.get("source"))
+diff --git a/voice_tests/test_social.py b/voice_tests/test_social.py
+index 271d9bc..f6a1e7d 100644
+--- a/voice_tests/test_social.py
++++ b/voice_tests/test_social.py
+@@ -87,9 +87,9 @@ class SocialTests(unittest.TestCase):
+         self.enterContext(patch.object(social, "now_ms", side_effect=lambda: self.now))
+         self.enterContext(patch("socket.socket.connect", side_effect=AssertionError("offline")))
+ 
+-    def call(self, action, uid="alice", status=200, **body):
+-        req = func.HttpRequest("POST", "https://localhost/api/social/"+action,
+-                               route_params={"action": action}, body=json.dumps(body).encode())
++    def call(self, route, uid="alice", status=200, **body):
++        req = func.HttpRequest("POST", "https://localhost/api/social/"+route,
++                               route_params={"action": route}, body=json.dumps(body).encode())
+         res = social.handle(req, lambda _: uid, self.provider, api.reply)
+         self.assertEqual(res.status_code, status, res.get_body())
+         result = json.loads(res.get_body())
+@@ -357,6 +357,74 @@ class SocialTests(unittest.TestCase):
+             self.call("confirm", code=code, status=409)
+             self.assertFalse(self.call("partners")["partners"])
+ 
++    def connect_for_workout(self):
++        bob = self.qualify()
++        code = self.call("invite")["code"]
++        alice = self.call("scan", "bob", code=code)["other"]["id"]
++        self.call("confirm", code=code)
++        self.call("confirm", "bob", code=code)
++        for uid in ("alice", "bob"):
++            self.call("leave", uid)
++        return alice, bob
++
++    def test_workout_invite_confirmation_and_cancellation_outside_venue(self):
++        alice, bob = self.connect_for_workout()
++        send = dict(id=bob, action="send", at=self.now+3600000, routine=" Upper body ",
++                    comment=" Bench together? ")
++        self.call("workoutinvite", "charlie", status=409, **send)
++        invite = self.call("workoutinvite", **send)["workoutInvite"]
++        self.assertTrue(invite["id"])
++        self.assertEqual(invite, {"id": invite["id"], "from": alice, "at": send["at"],
++                                 "routine": "Upper body", "comment": "Bench together?", "accepted": False})
++        for uid in ("alice", "bob"):
++            self.assertEqual(self.call("partners", uid)["partners"][0]["workoutInvite"], invite)
++        self.assertEqual(self.call("partners", "charlie")["partners"], [])
++        self.call("workoutinvite", status=409, **send)
++        self.call("workoutinvite", status=409, id=bob, action="accept", inviteId=invite["id"])
++        self.call("workoutinvite", "bob", status=409, id=alice, action="cancel", inviteId=invite["id"])
++        accepted = self.call("workoutinvite", "bob", id=alice, action="accept", inviteId=invite["id"])
++        self.assertEqual(accepted["workoutInvite"], dict(invite, accepted=True))
++        self.assertEqual(self.call("partners")["partners"][0]["workoutInvite"], accepted["workoutInvite"])
++        self.assertEqual(self.call("workoutinvite", "bob", id=alice, action="cancel", inviteId=invite["id"]),
++                         {"workoutInvite": None})
++        self.assertNotIn("workoutInvite", self.call("partners")["partners"][0])
++        self.provider.assert_not_called()
++
++    def test_workout_invite_invalid_input_expiry_and_stale_actions(self):
++        alice, bob = self.connect_for_workout()
++        send = dict(id=bob, action="send", at=self.now+3600000, routine="Leg day")
++        for change in (dict(at=True), dict(at=self.now), dict(at=8640000000000001),
++                       dict(routine=" "), dict(comment="\U0001f4aa"*81), dict(action="unknown")):
++            self.call("workoutinvite", status=400, **(send | change))
++        old = self.call("workoutinvite", **send)["workoutInvite"]["id"]
++        self.now = send["at"]
++        self.assertNotIn("workoutInvite", self.call("partners", "bob")["partners"][0])
++        self.call("workoutinvite", "bob", status=409, id=alice, action="accept", inviteId=old)
++        send["at"] = self.now+3600000
++        new = self.call("workoutinvite", **send)["workoutInvite"]["id"]
++        self.call("workoutinvite", status=409, id=bob, action="cancel", inviteId=old)
++        self.assertEqual(self.call("workoutinvite", "bob", id=alice, action="decline", inviteId=new),
++                         {"workoutInvite": None})
++        pending = self.call("workoutinvite", **send)["workoutInvite"]["id"]
++        self.assertEqual(self.call("workoutinvite", id=bob, action="cancel", inviteId=pending),
++                         {"workoutInvite": None})
++
++    def test_workout_invite_cannot_restore_a_concurrently_revoked_link(self):
++        alice, bob = self.connect_for_workout()
++        update = self.db.update_entity
++
++        def block_first(row, **kwargs):
++            if "workoutInvite" in row:
++                self.call("block", "bob", id=alice)
++            update(row, **kwargs)
++
++        with patch.object(self.db, "update_entity", side_effect=block_first):
++            self.call("workoutinvite", status=409, id=bob, action="send",
++                      at=self.now+3600000, routine="Bench")
++        self.assertEqual(self.call("partners")["partners"], [])
++        self.assertEqual(self.call("partners", "bob")["partners"], [])
++        self.assertNotIn("workoutInvite", self.db.get_entity("presence", social.link_key(alice, bob)))
++
+     def test_different_qualified_venues_cannot_pair(self):
+         os.environ["GYMS_JSON"] = json.dumps([GYM, GYM | {"id": "two", "lat": 13}])
+         for _ in range(3):
+diff --git a/voice/README.md b/voice/README.md
+index 18e225d..5e0ac97 100644
+--- a/voice/README.md
++++ b/voice/README.md
+@@ -38,7 +38,7 @@ health check is for voice, not a social readiness probe.
+ POST JSON objects to `/api/social/{action}` with
+ `Authorization: Bearer <Firebase ID token>`. All times are epoch milliseconds.
+ Successful responses are HTTP 200. Errors are `{"error":"..."}`: 400 invalid
+-request, 401 sign-in required, 403 unavailable profile, 409 unavailable pairing, 503 service/configuration
++request, 401 sign-in required, 403 unavailable profile, 409 unavailable pairing or invitation, 503 service/configuration
+ failure. Responses use `Cache-Control: no-store`.
+ 
+ | Action | Request | Response |
+@@ -50,7 +50,8 @@ failure. Responses use `Cache-Control: no-store`.
+ | `invite` | `{}` | `{code,expires}`; replaces the caller's previous QR code. |
+ | `scan`, `poll`, `confirm` | `{code}` | `{code,expires,other?,confirmed?,connected?}` |
+ | `decline` | `{code}` | `{}`; cancels a pending invitation. |
+-| `partners` | `{}` | `{partners:[{id,name,photo}]}`; available outside visits. |
++| `partners` | `{}` | `{partners:[{id,name,photo,workoutInvite?}]}`; available outside visits. |
++| `workoutinvite` | `{id,action:"send",at,routine,comment?}` or `{id,action:"accept"\|"decline"\|"cancel",inviteId}` | `{workoutInvite}` |
+ | `remove` | `{id}` | `{}`; removes the reciprocal link. |
+ | `block` | `{id}` | `{}`; removes the link and excludes both directions from pairing, discovery and matching. |
+ | `report` | `{id}` | `{}`; records a directed report once. Separate from block. |
+@@ -104,6 +105,14 @@ blocks. No visit or matching data is shared through that link. Invite lookup
+ and partner listing scan the presence partition using projections. Evaluate
+ these scans and the existing roster scan before scaling up.
+ 
++Each connected pair can share one future `workoutInvite`:
++`{id,from,at,routine,comment?,accepted}`. Only the recipient can accept or
++decline a pending invite. The sender can withdraw it, and either partner may
++cancel an accepted plan. Decline and cancel return `{workoutInvite:null}`.
++Invites require no active visit. They are stored on the pair's link and are
++not returned after expiry. A new invitation replaces an expired one; removing
++or blocking a partner clears the invite with the link.
++
+ ## Matching and limits
+ 
+ Only `match` can invoke Sarvam. Both parties must be qualified at the same gym;

@@ -12,6 +12,10 @@
     "android": {
       "package": "app.gymandtonic.demo",
       "googleServicesFile": "./google-services.json",
+      "permissions": [
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_STEPS"
+      ],
       "versionCode": 5,
       "adaptiveIcon": {
         "backgroundColor": "#095C46",
@@ -27,6 +31,7 @@
       ["expo-splash-screen", { "image": "./assets/plate.png", "imageWidth": 160, "backgroundColor": "#095C46" }],
       "expo-audio",
       "expo-notifications",
+      "./plugins/withWearableAccess",
       ["expo-camera", { "cameraPermission": "Scan a training partner’s QR code.", "recordAudioAndroid": false }],
       [
         "expo-location",
