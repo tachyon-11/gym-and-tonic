@@ -36,6 +36,7 @@ import { queueSession, queueWorkout } from '../workoutSync';
 import { VoiceLog } from '../VoiceLog';
 import { FirstVisit } from '../FirstVisit';
 import { NearbyVenuePrompt } from '../NearbyVenuePrompt';
+import '../runLocation';
 
 const tabs = [
   ['Around', '/'],
@@ -110,7 +111,7 @@ function App({
   const lastPersonalSleepCheckIn = useRef('');
   const path = usePathname();
   const inTrain = training.some(([, url]) => path === url);
-  const currentTab = inTrain ? '/train' : path === '/partners' ? '/' : path;
+  const currentTab = inTrain || path === '/run-helper' ? '/train' : path === '/partners' ? '/' : path;
   const title = path === '/profile' ? 'Profile' : tabs.find(([, url]) => url === currentTab)?.[0];
   const [saved, setSaved] = useState<Profile>(() =>
     demoMode ? demoProfile() : { ...sample, name: account?.name || 'Member', history: [] },
