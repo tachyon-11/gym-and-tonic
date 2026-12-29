@@ -6,6 +6,8 @@ Gym & Tonic is an Android-first fitness app for finding training partners, sched
 
 [Hackathon demo video (MP4, 1:59)](docs/demo/gym-tonic-submission.mp4?raw=true) · Simulated pairing and recorded Sarvam responses.
 
+[Run Helper voice demo (WebM, 14 seconds)](docs/demo/run-helper-bulbul.webm?raw=true) · Simulated GPS and heart rate with a live Sarvam Bulbul pace cue.
+
 | Around | Prism match | Circle | Train |
 | --- | --- | --- | --- |
 | <img src="docs/screenshots/around.png" width="190" alt="Around lists nearby gym members grouped by who will take turns, spot or train together"> | <img src="docs/screenshots/prism-match.png" width="190" alt="Member profile with a Sarvam Prism regular-partner score"> | <img src="docs/screenshots/circle.png" width="190" alt="Circle shows training partners, weekly availability and workout invites"> | <img src="docs/screenshots/train.png" width="190" alt="Train overview with Tonic Load, workout actions and recent sessions"> |
