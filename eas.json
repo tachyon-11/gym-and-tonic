@@ -5,6 +5,7 @@
       "environment": "development"
     },
     "preview": {
+      "node": "24.14.1",
       "distribution": "internal",
       "android": {
         "buildType": "apk"
